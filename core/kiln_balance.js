@@ -593,6 +593,7 @@ export function calculateStagedBatch(schedules, opts) {
   let totalWaterKg = 0.0;
   let clampedTempCount = 0;
   let boilerLimitedSteps = 0;
+  let ventLimitedSteps = 0;
   let tightDtWarned = false;
 
   for (let i = 0; i < clipped.length; i += 1) {
@@ -654,7 +655,13 @@ export function calculateStagedBatch(schedules, opts) {
     if (physicalHeat) {
       let stepVentJ;
       if (psychro.humidity_ratio_kg_kg < 10.0) {
-        const mDryAir = (waterKg / Math.max(psychro.humidity_ratio_kg_kg - dAmb, 1e-4)) * VENT_EXCESS_FACTOR;
+        let deltaW = psychro.humidity_ratio_kg_kg - dAmb;
+        if (deltaW <= 0.002) {
+          ventLimitedSteps += 1;
+          notes.push("влажный наруж. воздух (проветривание ограничено)");
+          deltaW = 0.002;
+        }
+        const mDryAir = (waterKg / deltaW) * VENT_EXCESS_FACTOR;
         stepVentJ = mDryAir * (1006.0 + dAmb * 1860.0) * Math.max(0.0, tStepC - tAmbC);
       } else {
         stepVentJ = waterKg * 1860.0 * Math.max(0.0, tStepC - 100.0);
@@ -720,6 +727,11 @@ export function calculateStagedBatch(schedules, opts) {
   if (boilerLimitedSteps) {
     warningsList.push(
       `Сработало ограничение котла (${(boilerW / 1000).toFixed(0)} кВт) — длительность увеличена (ступеней: ${boilerLimitedSteps}).`
+    );
+  }
+  if (ventLimitedSteps) {
+    warningsList.push(
+      `Наружный воздух слишком влажный для эффективного проветривания (ступеней: ${ventLimitedSteps}) — требуется повышение Tсух или осушение.`
     );
   }
 
@@ -844,5 +856,6 @@ export function calculateStagedBatch(schedules, opts) {
     defect_risk_level: risk.level,
     defect_risk_label: risk.label,
     defect_risk_reasons: risk.reasons,
+    boiler_limited_steps: boilerLimitedSteps,
   };
 }

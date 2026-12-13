@@ -1,27 +1,29 @@
 <!doctype html>
-<html lang="ru" data-theme="light">
+<html lang="ru">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#B86B2B">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta name="theme-color" content="#9A541B">
   <meta name="color-scheme" content="light dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <title>WoodCalc — Инженерный расчёт сушки древесины</title>
+  <title>Xylokiln — Инженерный расчёт сушки древесины</title>
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="stylesheet" href="./app.css">
 </head>
 <body>
 <div id="unsupported_box" class="unsupported-box">
   <h3>Браузер устарел</h3>
-  <p>Для работы офлайн-приложения WoodCalc требуются IndexedDB, Promise и Fetch. Откройте приложение в современном браузере или экспортируйте журнал с другого устройства.</p>
+  <p>Для работы офлайн-приложения Xylokiln требуются IndexedDB, Promise и Fetch. Откройте приложение в современном браузере или экспортируйте журнал с другого устройства.</p>
 </div>
 
 <div id="app_shell" class="app-shell">
   <div id="update_banner" class="update-banner no-print">
-    <span>Доступно обновление ядра WoodCalc.</span>
+    <span>Доступно обновление ядра Xylokiln.</span>
     <button type="button" class="btn sm sec" id="btn_apply_update">Обновить сейчас</button>
   </div>
 
@@ -30,30 +32,30 @@
       <div class="brand">
         <img src="./icon.svg" alt="" class="brand-logo">
         <div>
-          <div class="brand-title">WoodCalc</div>
-          <div class="brand-sub">Local-First · Beta</div>
+          <div class="brand-title">Xylokiln</div>
+          <div class="brand-sub">Камерная сушка</div>
         </div>
       </div>
 
-      <button type="button" class="nav-btn active" data-view="cycle">
-        <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M6.5 6.5l11 11M17.5 6.5l-11 11" stroke-linecap="round"/></svg>
+      <button type="button" class="nav-btn active" data-view="cycle" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M6.5 6.5l11 11M17.5 6.5l-11 11" stroke-linecap="round"/></svg>
         <span>Цикл сушки</span>
       </button>
       <button type="button" class="nav-btn" data-view="journal">
-        <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5" stroke-linecap="round"/></svg>
         <span>Журнал партий</span>
         <span class="nav-badge" id="nav_runs_badge">0</span>
       </button>
       <button type="button" class="nav-btn" data-view="schedules">
-        <svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 4 3 4-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-5 4 3 4-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Режимы и EMC</span>
       </button>
       <button type="button" class="nav-btn" data-view="shrinkage">
-        <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h10v4H7z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h10v4H7z"/></svg>
         <span>Усушка</span>
       </button>
       <button type="button" class="nav-btn" data-view="settings">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg>
         <span>Настройки</span>
       </button>
 
@@ -67,11 +69,10 @@
       <header class="topbar no-print">
         <div class="topbar-left">
           <div class="topbar-title" id="topbar_title">Цикл сушки</div>
-          <span class="pill ok" id="offline_pill"><span class="pill-full">Работает локально</span><span class="pill-short">Лок. · онлайн</span></span>
+          <span class="pill warn" id="offline_pill" hidden>Офлайн</span>
         </div>
         <div class="topbar-right">
-          <button type="button" class="btn sm sec" id="btn_quick_theme" title="Светлая / тёмная тема">Тема</button>
-          <button type="button" class="btn sm sec" onclick="window.print()" title="Печать карты сушки A4">Печать</button>
+          <button type="button" class="btn sm sec" id="btn_print" title="Печать карты сушки A4">Печать</button>
         </div>
       </header>
 
@@ -86,7 +87,10 @@
               </div>
               <div class="form-grid">
                 <div class="field full">
-                  <label for="cy_profile">Камера (профиль)</label>
+                  <div class="field-head">
+                    <label for="cy_profile">Камера (профиль)</label>
+                    <button type="button" class="link-btn" id="btn_edit_active_profile">Настроить</button>
+                  </div>
                   <select id="cy_profile"></select>
                 </div>
                 <div class="field">
@@ -96,22 +100,18 @@
                 <div class="field">
                   <label for="cy_thick">Толщина (мм)</label>
                   <div class="stepper">
-                    <button type="button" data-step="-5" data-target="cy_thick">−</button>
+                    <button type="button" data-step="-5" data-target="cy_thick" aria-label="Уменьшить толщину на 5 мм">−</button>
                     <input id="cy_thick" type="number" inputmode="decimal" min="10" max="150" step="1" value="50">
-                    <button type="button" data-step="5" data-target="cy_thick">+</button>
+                    <button type="button" data-step="5" data-target="cy_thick" aria-label="Увеличить толщину на 5 мм">+</button>
                   </div>
                 </div>
                 <div class="field">
                   <label for="cy_vol">Объём сырой (м³)</label>
                   <div class="stepper">
-                    <button type="button" data-step="-5" data-target="cy_vol">−</button>
+                    <button type="button" data-step="-5" data-target="cy_vol" aria-label="Уменьшить объём на 5 м³">−</button>
                     <input id="cy_vol" type="number" inputmode="decimal" min="1" max="500" step="0.5" value="30">
-                    <button type="button" data-step="5" data-target="cy_vol">+</button>
+                    <button type="button" data-step="5" data-target="cy_vol" aria-label="Увеличить объём на 5 м³">+</button>
                   </div>
-                </div>
-                <div class="field">
-                  <label for="cy_tinit">T древесины (°C)</label>
-                  <input id="cy_tinit" type="number" inputmode="decimal" min="-40" max="45" step="1" value="10">
                 </div>
                 <div class="field">
                   <label for="cy_w0">W нач (%)</label>
@@ -121,30 +121,44 @@
                   <label for="cy_w1">W кон (%)</label>
                   <input id="cy_w1" type="number" inputmode="decimal" min="4" max="60" step="0.5" value="12">
                 </div>
-                <div class="field">
-                  <label for="cy_tamb">T улицы (°C)</label>
-                  <input id="cy_tamb" type="number" inputmode="decimal" min="-45" max="45" step="1" value="5">
-                </div>
-                <div class="field">
-                  <label for="cy_rhamb">RH улицы (%)</label>
-                  <input id="cy_rhamb" type="number" inputmode="decimal" min="10" max="100" step="5" value="75">
-                </div>
                 <div class="field full">
                   <label for="cy_sched">Режим сушки</label>
                   <select id="cy_sched"></select>
                 </div>
               </div>
 
-              <div class="switch-row" style="margin-top:8px">
-                <span style="font-size:12.5px;font-weight:600">Финальное кондиционирование (ВТО)</span>
-                <label class="switch">
-                  <input type="checkbox" id="cy_cond" checked>
-                  <span class="switch-track"></span>
-                </label>
-              </div>
+              <details class="fold" id="cy_env_fold">
+                <summary>Условия и ВТО (<span id="cy_env_summary">10 °C · улица 5 °C / 75% · ВТО вкл.</span>)</summary>
+                <div class="chip-row" id="cy_season_chips" style="margin-top:8px">
+                  <button type="button" class="chip" data-season="winter">Зима (−10 °C)</button>
+                  <button type="button" class="chip" data-season="spring">Весна–Осень (+5 °C)</button>
+                  <button type="button" class="chip" data-season="summer">Лето (+22 °C)</button>
+                </div>
+                <div class="form-grid cols-3" style="margin-top:8px">
+                  <div class="field">
+                    <label for="cy_tinit">T древесины (°C)</label>
+                    <input id="cy_tinit" type="number" inputmode="decimal" min="-40" max="45" step="1" value="10">
+                  </div>
+                  <div class="field">
+                    <label for="cy_tamb">T улицы (°C)</label>
+                    <input id="cy_tamb" type="number" inputmode="decimal" min="-45" max="45" step="1" value="5">
+                  </div>
+                  <div class="field">
+                    <label for="cy_rhamb">RH улицы (%)</label>
+                    <input id="cy_rhamb" type="number" inputmode="decimal" min="10" max="100" step="5" value="75">
+                  </div>
+                </div>
+                <div class="switch-row" style="margin-top:8px">
+                  <span style="font-size:12.5px;font-weight:600">Финальное кондиционирование (ВТО)</span>
+                  <label class="switch">
+                    <input type="checkbox" id="cy_cond" checked>
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </details>
 
               <details class="fold">
-                <summary>Топливо и себестоимость (<span id="cy_curr_lbl">BYN</span>)</summary>
+                <summary>Топливо и энергозатраты (<span id="cy_curr_lbl">BYN</span>)</summary>
                 <div class="form-grid" style="margin-top:10px">
                   <div class="field full">
                     <label for="cy_fuel">Вид топлива</label>
@@ -172,7 +186,7 @@
               <div id="cy_err" class="err-box"></div>
 
               <div class="btn-row" style="margin-top:12px">
-                <button type="button" class="btn" id="btn_freeze_run" style="flex:1">Снимок и в журнал</button>
+                <button type="button" class="btn" id="btn_freeze_run" style="flex:1"><svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Снимок и в журнал</span></button>
                 <button type="button" class="btn sec" id="btn_to_shrinkage">В усушку →</button>
               </div>
             </div>
@@ -220,63 +234,67 @@
 
         <!-- VIEW 3: РЕЖИМЫ, ПСИХРОМЕТРИЯ И КОНСТРУКТОР -->
         <section id="view_schedules" class="view">
-          <div class="two-col">
-            <div class="panel">
-              <div class="panel-head">
-                <h2 class="panel-title">Психрометрия и EMC</h2>
-                <span class="pill">Hailwood–Horrobin</span>
-              </div>
-              <div class="form-grid">
-                <div class="field">
-                  <label for="ps_td">T сух (°C)</label>
-                  <input id="ps_td" type="number" inputmode="decimal" step="0.5" value="65">
-                </div>
-                <div class="field">
-                  <label for="ps_tw">T мокр (°C)</label>
-                  <input id="ps_tw" type="number" inputmode="decimal" step="0.5" value="55">
-                </div>
-                <div class="field">
-                  <label for="ps_mc">W древесины (%)</label>
-                  <input id="ps_mc" type="number" inputmode="decimal" step="1" value="30">
-                </div>
-                <div class="field">
-                  <label for="ps_sp">Порода (для оценки G)</label>
-                  <select id="ps_sp"></select>
-                </div>
-              </div>
-              <div id="ps_err" class="err-box"></div>
-              <div id="ps_out" style="margin-top:10px"></div>
-            </div>
-
-            <div class="panel">
-              <div class="panel-head">
-                <h2 class="panel-title">Справочник режимов</h2>
-                <button type="button" class="btn sm sec" id="btn_clone_sched">Клонировать в свой</button>
-              </div>
-              <div class="form-grid cols-3">
-                <div class="field">
-                  <label for="sc_sp">Порода</label>
-                  <select id="sc_sp"></select>
-                </div>
-                <div class="field">
-                  <label for="sc_th">Толщина (мм)</label>
-                  <input id="sc_th" type="number" inputmode="decimal" min="10" max="150" step="1" value="50">
-                </div>
-                <div class="field">
-                  <label for="sc_mc">Текущая W (%)</label>
-                  <input id="sc_mc" type="number" inputmode="decimal" min="4" max="150" step="1" value="25">
-                </div>
-                <div class="field full">
-                  <label for="sc_code">Режим</label>
-                  <select id="sc_code"></select>
-                </div>
-              </div>
-              <div id="sc_err" class="err-box"></div>
-              <div id="sc_out" style="margin-top:10px"></div>
-            </div>
+          <div class="subtabs no-print" id="sched_subtabs" role="tablist" aria-label="Инструменты режимов и психрометрии">
+            <button type="button" class="subtab-btn active" role="tab" aria-selected="true" data-sched-tab="psychro">Психрометр / EMC</button>
+            <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-sched-tab="catalog">Справочник USDA</button>
+            <button type="button" class="subtab-btn" role="tab" aria-selected="false" data-sched-tab="custom">Свой режим</button>
           </div>
 
-          <div class="panel" id="custom_sched_panel">
+          <div class="panel" data-sched-pane="psychro">
+            <div class="panel-head">
+              <h2 class="panel-title">Психрометрия и EMC</h2>
+              <span class="pill">Hailwood–Horrobin</span>
+            </div>
+            <div class="form-grid cols-4">
+              <div class="field">
+                <label for="ps_td">T сух (°C)</label>
+                <input id="ps_td" type="number" inputmode="decimal" step="0.5" value="65">
+              </div>
+              <div class="field">
+                <label for="ps_tw">T мокр (°C)</label>
+                <input id="ps_tw" type="number" inputmode="decimal" step="0.5" value="55">
+              </div>
+              <div class="field">
+                <label for="ps_mc">W древесины (%)</label>
+                <input id="ps_mc" type="number" inputmode="decimal" step="1" value="30">
+              </div>
+              <div class="field">
+                <label for="ps_sp">Порода (для оценки G)</label>
+                <select id="ps_sp"></select>
+              </div>
+            </div>
+            <div id="ps_err" class="err-box"></div>
+            <div id="ps_out" style="margin-top:10px"></div>
+          </div>
+
+          <div class="panel" data-sched-pane="catalog" hidden>
+            <div class="panel-head">
+              <h2 class="panel-title">Справочник режимов</h2>
+              <button type="button" class="btn sm sec" id="btn_clone_sched">Клонировать в свой</button>
+            </div>
+            <div class="form-grid cols-3">
+              <div class="field">
+                <label for="sc_sp">Порода</label>
+                <select id="sc_sp"></select>
+              </div>
+              <div class="field">
+                <label for="sc_th">Толщина (мм)</label>
+                <input id="sc_th" type="number" inputmode="decimal" min="10" max="150" step="1" value="50">
+              </div>
+              <div class="field">
+                <label for="sc_mc">Текущая W (%)</label>
+                <input id="sc_mc" type="number" inputmode="decimal" min="4" max="150" step="1" value="25">
+              </div>
+              <div class="field full">
+                <label for="sc_code">Режим</label>
+                <select id="sc_code"></select>
+              </div>
+            </div>
+            <div id="sc_err" class="err-box"></div>
+            <div id="sc_out" style="margin-top:10px"></div>
+          </div>
+
+          <div class="panel" id="custom_sched_panel" data-sched-pane="custom" hidden>
             <div class="panel-head">
               <div>
                 <h2 class="panel-title">Конструктор пользовательского режима</h2>
@@ -391,15 +409,22 @@
               <div class="panel-head"><h2 class="panel-title">Оформление и валюта</h2></div>
               <div class="form-grid">
                 <div class="field">
-                  <label>Тема интерфейса</label>
-                  <div class="segmented" id="set_theme_seg">
-                    <button type="button" data-theme="light">Светлая (цех)</button>
-                    <button type="button" data-theme="dark">Тёмная (пульт)</button>
+                  <div class="field-label" id="lbl_set_theme">Тема интерфейса</div>
+                  <div class="segmented" id="set_theme_seg" role="group" aria-labelledby="lbl_set_theme">
+                    <button type="button" data-theme="auto">Авто</button>
+                    <button type="button" data-theme="light">Светлая</button>
+                    <button type="button" data-theme="dark">Тёмная</button>
                   </div>
                 </div>
                 <div class="field">
                   <label for="set_currency">Символ валюты (без автоконвертации)</label>
                   <input id="set_currency" type="text" maxlength="8" placeholder="BYN / RUB / USD">
+                  <div class="chip-row" id="set_curr_chips" style="margin-top:6px">
+                    <button type="button" class="chip" data-curr="BYN">BYN</button>
+                    <button type="button" class="chip" data-curr="RUB">RUB</button>
+                    <button type="button" class="chip" data-curr="EUR">EUR</button>
+                    <button type="button" class="chip" data-curr="USD">USD</button>
+                  </div>
                 </div>
               </div>
               <div class="panel-sub" style="margin-top:8px">Курсы валют офлайн не подтягиваются — цены топлива и электричества задаются напрямую по тарифам вашего цеха.</div>
@@ -407,7 +432,8 @@
 
             <div class="panel">
               <div class="panel-head"><h2 class="panel-title">Данные, резервная копия и диагностика</h2></div>
-              <div id="set_pack_meta" class="panel-sub" style="margin-bottom:10px"></div>
+              <div id="set_pack_meta" class="panel-sub" style="margin-bottom:6px"></div>
+              <div id="set_last_backup" class="panel-sub" style="margin-bottom:10px"></div>
               <div class="btn-row">
                 <button type="button" class="btn" id="btn_export_db">Экспорт базы (JSON)</button>
                 <label class="btn sec" style="cursor:pointer">
@@ -416,16 +442,27 @@
                 </label>
                 <button type="button" class="btn sec" id="btn_copy_diag">Скопировать диагностику</button>
               </div>
-              <div class="panel-sub" style="margin-top:8px">
-                В iOS Safari хранилище не установленного на домашний экран сайта может очищаться после простоя — делайте экспорт JSON после завершения партии.
+              <div class="callout-hint" id="ios_storage_hint">
+                <span class="callout-hint-text">В iOS Safari хранилище не установленного на домашний экран сайта может очищаться после простоя — делайте экспорт JSON после завершения партии.</span>
+                <button type="button" class="callout-close" id="btn_hide_ios_hint" aria-label="Скрыть подсказку" title="Скрыть подсказку">×</button>
               </div>
             </div>
           </div>
 
           <div class="panel">
-            <div class="panel-head">
+            <div class="panel-head profiles-head">
               <h2 class="panel-title">Профили сушильных камер</h2>
-              <button type="button" class="btn sm" id="btn_add_profile">+ Добавить камеру</button>
+              <div class="btn-row profiles-toolbar">
+                <select id="prof_sort" class="sm-select" aria-label="Сортировка профилей">
+                  <option value="builtin">Сначала базовые</option>
+                  <option value="name">По названию (А–Я)</option>
+                  <option value="volume_desc">По объёму (больше → меньше)</option>
+                  <option value="volume_asc">По объёму (меньше → больше)</option>
+                  <option value="k_desc">По коэффициенту k</option>
+                </select>
+                <button type="button" class="btn sm sec" id="btn_restore_defaults">Вернуть базовые</button>
+                <button type="button" class="btn sm" id="btn_add_profile">+ Добавить камеру</button>
+              </div>
             </div>
             <div id="profiles_list"></div>
           </div>
@@ -433,11 +470,13 @@
           <div class="panel">
             <div class="panel-head">
               <h2 class="panel-title">Пользовательское соглашение (EULA) и правовая информация</h2>
-              <span class="pill ver-trigger" id="settings_ver_pill">WoodCalc</span>
+              <span class="pill ver-trigger" id="settings_ver_pill">Xylokiln</span>
             </div>
-            <div class="eula-scroll">
+            <details class="fold eula-fold">
+              <summary>Читать текст соглашения (5 разделов)</summary>
+              <div class="eula-scroll" style="margin-top:8px">
               <h4>1. Назначение программы и ограничение ответственности</h4>
-              <p>WoodCalc является вспомогательным инженерно-справочным инструментом для оценки психрометрии, равновесной влажности (EMC), теплового баланса, усушки и ориентировочной длительности камерной сушки древесины. Все расчёты носят прогнозный характер.</p>
+              <p>Xylokiln является вспомогательным инженерно-справочным инструментом для оценки психрометрии, равновесной влажности (EMC), теплового баланса, усушки и ориентировочной длительности камерной сушки древесины. Все расчёты носят прогнозный характер.</p>
               <h4>2. Ответственность технолога</h4>
               <p>Выбор режима сушки, контроль влажности по контрольным образцам (включая весовой метод при влажности выше точки насыщения волокна ~30%), соблюдение паспортных ограничений оборудования и итоговое качество пиломатериалов полностью лежат на технологе и операторе камеры. Программа не управляет исполнительными механизмами и не заменяет контроллер камеры.</p>
               <h4>3. Источники данных и открытый базовый пакет</h4>
@@ -445,15 +484,16 @@
               <h4>4. Локальное хранение и приватность</h4>
               <p>Все расчёты выполняются локально в вашем браузере; журнал партий, замеры и профили камер хранятся на вашем устройстве в IndexedDB. Приложение не отправляет телеметрию и данные партий на внешние серверы. При загрузке статических файлов с веб-хостинга сам хостинг может сохранять стандартные технические логи HTTP-запросов (например, IP-адрес и User-Agent).</p>
               <h4>5. Пилотный режим (Beta)</h4>
-              <p>На этапе пилотного тестирования приложение используется исключительно в режиме наблюдателя: цех ведёт сушку по своему штатному режиму, а WoodCalc фиксирует снимок прогноза и фактические замеры для оценки точности модели.</p>
-            </div>
+              <p>На этапе пилотного тестирования приложение используется исключительно в режиме наблюдателя: цех ведёт сушку по своему штатному режиму, а Xylokiln фиксирует снимок прогноза и фактические замеры для оценки точности модели.</p>
+              </div>
+            </details>
           </div>
         </section>
       </main>
 
       <footer class="statusbar no-print">
         <div class="statusbar-group">
-          <span class="ver-trigger" id="sb_ver_trigger">WoodCalc v1.0.0-beta.8</span>
+          <span id="sb_ver_trigger">Xylokiln v1.0.0-rc.3</span>
           <span id="sb_pack_hash">Пакет: —</span>
         </div>
         <div class="statusbar-group">
@@ -463,24 +503,25 @@
 
       <nav class="tabbar no-print" aria-label="Нижняя навигация">
         <div class="tabbar-inner">
-          <button type="button" class="tab-btn active" data-view="cycle">
-            <svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18" stroke-linecap="round"/></svg>
+          <button type="button" class="tab-btn active" data-view="cycle" aria-current="page">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18" stroke-linecap="round"/></svg>
             <span>Цикл</span>
           </button>
           <button type="button" class="tab-btn" data-view="journal">
-            <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9h8M8 14h5" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9h8M8 14h5" stroke-linecap="round"/></svg>
             <span>Журнал</span>
+            <span class="tab-badge" id="tab_runs_badge" hidden>0</span>
           </button>
           <button type="button" class="tab-btn" data-view="schedules">
-            <svg viewBox="0 0 24 24"><path d="M4 19h16M6 15l4-5 4 3 4-7" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-5 4 3 4-7" stroke-linecap="round"/></svg>
             <span>Режимы</span>
           </button>
           <button type="button" class="tab-btn" data-view="shrinkage">
-            <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h10v4H7z"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="1.5"/><path d="M7 10h10v4H7z"/></svg>
             <span>Усушка</span>
           </button>
           <button type="button" class="tab-btn" data-view="settings">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke-linecap="round"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3" stroke-linecap="round"/></svg>
             <span>Настр.</span>
           </button>
         </div>
@@ -498,11 +539,124 @@
     </div>
     <p id="easter_quote" style="font-size:14px;line-height:1.55;margin:8px 0 12px"></p>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--border);padding-top:10px">
-      <span class="panel-sub" id="easter_meta">WoodCalc · offline physics core</span>
+      <span class="panel-sub" id="easter_meta">Xylokiln · offline physics core</span>
       <button type="button" class="btn sm sec" id="btn_next_quote">Ещё мысль</button>
     </div>
   </div>
 </div>
+
+<!-- Диалог создания / редактирования профиля сушильной камеры -->
+<dialog id="profile_dialog" class="wc-dialog no-print" aria-labelledby="pf_dlg_title">
+  <form id="pf_form" method="dialog" novalidate>
+    <div class="panel-head" style="margin-bottom:10px">
+      <h3 class="panel-title" id="pf_dlg_title">Профиль сушильной камеры</h3>
+      <button type="button" class="btn sm sec" id="btn_pf_close" aria-label="Закрыть">×</button>
+    </div>
+    <div class="form-grid">
+      <div class="field full">
+        <label for="pf_name">Название камеры</label>
+        <input type="text" id="pf_name" maxlength="80" placeholder="Например: Камера №2 40 м³" required>
+      </div>
+      <div class="field">
+        <label for="pf_vol">Объём загрузки (м³)</label>
+        <input type="number" id="pf_vol" step="1" min="1" max="5000" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="pf_tmax">Макс. температура Tmax (°C)</label>
+        <input type="number" id="pf_tmax" step="1" min="30" max="200" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="pf_vel">Скорость воздуха v (м/с)</label>
+        <input type="number" id="pf_vel" step="0.1" min="0.2" max="15" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="pf_k">Коэффициент скорости k_кам</label>
+        <input type="number" id="pf_k" step="0.01" min="0.40" max="2.50" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="pf_boiler">Котёл, кВт (пусто = без огр.)</label>
+        <input type="number" id="pf_boiler" step="5" min="1" max="20000" inputmode="decimal" placeholder="без ограничений">
+      </div>
+      <div class="field">
+        <label for="pf_fan">Вентиляторы (кВт)</label>
+        <input type="number" id="pf_fan" step="0.5" min="0" max="500" inputmode="decimal">
+      </div>
+      <div class="field">
+        <label for="pf_humid">Увлажнение</label>
+        <select id="pf_humid">
+          <option value="steam">Пар (высокотемпературное)</option>
+          <option value="spray">Форсунки (распыление)</option>
+          <option value="none">Без увлажнения</option>
+        </select>
+      </div>
+      <div class="field" style="justify-content:flex-end">
+        <label class="chk-row" for="pf_vfd">
+          <input type="checkbox" id="pf_vfd">
+          <span>Частотный преобразователь (ПЧ)</span>
+        </label>
+      </div>
+    </div>
+
+    <details id="pf_k_history_wrap" class="dlg-details" hidden>
+      <summary>История калибровок k_кам</summary>
+      <div id="pf_k_history_list" class="k-hist-list"></div>
+    </details>
+
+    <div id="pf_err" class="err-box" style="margin-top:8px"></div>
+
+    <div class="dlg-actions">
+      <div class="btn-row">
+        <button type="button" class="btn sm danger" id="btn_pf_delete" hidden>Удалить</button>
+        <button type="button" class="btn sm sec" id="btn_pf_reset" hidden>Сбросить</button>
+      </div>
+      <div class="btn-row" style="margin-left:auto">
+        <button type="button" class="btn sec" id="btn_pf_cancel">Отмена</button>
+        <button type="submit" class="btn" id="btn_pf_save">Сохранить</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<!-- Диалог редактирования замера в журнале -->
+<dialog id="meas_dialog" class="wc-dialog no-print" aria-labelledby="md_dlg_title">
+  <form id="md_form" method="dialog" novalidate>
+    <div class="panel-head" style="margin-bottom:10px">
+      <h3 class="panel-title" id="md_dlg_title">Редактировать замер</h3>
+      <button type="button" class="btn sm sec" id="btn_md_close" aria-label="Закрыть">×</button>
+    </div>
+    <div class="form-grid">
+      <div class="field full">
+        <label for="md_probes">Пробы влажности через запятую (%)</label>
+        <input type="text" id="md_probes" placeholder="Например: 28.5, 29.1, 27.8" required>
+      </div>
+      <div class="field">
+        <label for="md_elapsed">Прошло от старта (ч)</label>
+        <input type="number" id="md_elapsed" step="0.5" min="0" max="50000" inputmode="decimal" required>
+      </div>
+      <div class="field">
+        <label for="md_method">Метод замера</label>
+        <select id="md_method">
+          <option value="pin">Игольчатый влагомер</option>
+          <option value="oven">Весовой (сушильный шкаф)</option>
+          <option value="controller">Контроллер камеры</option>
+        </select>
+      </div>
+      <div class="field full">
+        <label for="md_note">Заметка</label>
+        <input type="text" id="md_note" maxlength="200" placeholder="Необязательно">
+      </div>
+    </div>
+
+    <div id="md_err" class="err-box" style="margin-top:8px"></div>
+
+    <div class="dlg-actions">
+      <div class="btn-row" style="margin-left:auto">
+        <button type="button" class="btn sec" id="btn_md_cancel">Отмена</button>
+        <button type="submit" class="btn">Сохранить</button>
+      </div>
+    </div>
+  </form>
+</dialog>
 
 <div id="toast" class="toast no-print"></div>
 <script type="module" src="./app.js"></script>

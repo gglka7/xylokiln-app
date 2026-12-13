@@ -1,16 +1,18 @@
 /**
  * Сводка многоточечного замера влагомера (1..8 контрольных досок S1..S8).
- * Выбросы помечаются по правилам пилота: вне [4%, 60%] или скачок > 8 п.п. от предыдущего среднего.
+ * Выбросы: вне [4%, 120%] или скачок > 8 п.п. от предыдущего среднего.
+ * При игольчатом методе (pin) выше 30% FSP выставляется предупреждение о сниженной точности.
  */
-export function summarizeProbes(probeValues, prevMeanPct = null) {
+export function summarizeProbes(probeValues, prevMeanPct = null, opts = null) {
+  const method = (opts && opts.method) || "pin";
   const clean = [];
   const outliers = [];
   for (let i = 0; i < probeValues.length; i += 1) {
     const v = Number(probeValues[i]);
     if (!Number.isFinite(v)) continue;
     clean.push(v);
-    if (v < 4.0 || v > 60.0) {
-      outliers.push({ index: i + 1, value: v, reason: "вне диапазона 4..60%" });
+    if (v < 4.0 || v > 120.0) {
+      outliers.push({ index: i + 1, value: v, reason: "вне диапазона 4..120%" });
     }
   }
   if (!clean.length) {
@@ -27,14 +29,17 @@ export function summarizeProbes(probeValues, prevMeanPct = null) {
   const mean = sum / clean.length;
   const spread = max - min;
   const jumpWarning = (prevMeanPct !== null && prevMeanPct !== undefined && Math.abs(mean - prevMeanPct) > 8.0);
+  const pinAboveFspWarning = method === "pin" && max > 30.0;
   return {
     count: clean.length,
+    method,
     mean_mc_pct: mean,
     min_mc_pct: min,
     max_mc_pct: max,
     spread_mc_pct: spread,
     outliers,
     jump_warning: jumpWarning,
+    pin_above_fsp_warning: pinAboveFspWarning,
   };
 }
 
@@ -80,14 +85,41 @@ export function interpolatePlannedMc(curve, tH) {
   return curve[curve.length - 1].mc_pct;
 }
 
+function invertDryingHours(totalH, warmupH, includeConditioning) {
+  const rem = totalH - warmupH;
+  if (includeConditioning) {
+    if (!(rem > 2.5)) {
+      throw new Error("Фактическая длительность слишком мала относительно прогрева и ВТО для калибровки k_кам");
+    }
+    return rem <= 27.0 ? (rem - 2.0) : (rem / 1.08);
+  }
+  if (!(rem > 0.5)) {
+    throw new Error("Фактическая длительность слишком мала относительно прогрева для калибровки k_кам");
+  }
+  return rem;
+}
+
 /**
  * Калибровка поправочного коэффициента камеры k_кам по завершённой партии.
+ * При передаче opts ({ warmup_hours, planned_drying_hours, include_conditioning })
+ * выполняет точную кусочную инверсию без немасштабируемого прогрева и ВТО.
  */
-export function calibrateKilnFactor(plannedDurationH, actualDurationH, currentK = 1.0) {
+export function calibrateKilnFactor(plannedDurationH, actualDurationH, currentK = 1.0, opts = null) {
   if (!(plannedDurationH > 0 && actualDurationH > 0 && currentK > 0)) {
     throw new Error("Для калибровки k_кам нужны положительные план, факт и текущий k_кам");
   }
-  const raw = currentK * (plannedDurationH / actualDurationH);
+  let raw;
+  if (opts && (opts.warmup_hours > 0 || opts.include_conditioning || opts.planned_drying_hours > 0)) {
+    const warmupH = Math.max(0.0, Number(opts.warmup_hours) || 0.0);
+    const includeCond = Boolean(opts.include_conditioning);
+    const planDryH = (opts.planned_drying_hours > 0)
+      ? Number(opts.planned_drying_hours)
+      : invertDryingHours(plannedDurationH, warmupH, includeCond);
+    const actDryH = invertDryingHours(actualDurationH, warmupH, includeCond);
+    raw = currentK * (planDryH / actDryH);
+  } else {
+    raw = currentK * (plannedDurationH / actualDurationH);
+  }
   return Math.max(0.40, Math.min(2.50, raw));
 }
 

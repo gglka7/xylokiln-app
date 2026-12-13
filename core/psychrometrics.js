@@ -96,13 +96,13 @@ export function psychrometricState(dryBulbK, wetBulbK, pressurePa = P_ATM_STD_PA
   let dewK;
 
   if (psW >= pressurePa * 0.999) {
-    if (psW > pressurePa * 1.05 || dryBulbK <= wetBulbK) {
+    if (psW > pressurePa * 1.002 || dryBulbK <= wetBulbK) {
       throw new Error("Температура мокрого термометра достигла или превысила точку кипения");
     }
     pV = pressurePa;
     rh = Math.min(1.0, Math.max(0.0, pV / pSd));
     w = WATER_AIR_MOLAR_RATIO * 999.0;
-    enthalpyJKg = (2501.0 + 1.86 * tD) * 1000.0;
+    enthalpyJKg = (1.006 * tD + w * (2501.0 + 1.86 * tD)) * 1000.0;
     dewK = wetBulbK;
   } else {
     w = adiabaticHumidityRatio(dryBulbK, wetBulbK, pressurePa);

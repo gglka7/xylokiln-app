@@ -34,10 +34,11 @@ import {
   makeUuid,
   putItem,
   saveSetting,
+  setDbEventHandler,
+  DEFAULT_PROFILES,
+  isBuiltinProfile,
+  restoreDefaultProfiles,
 } from "./db.js";
-
-// Флаг скрытой карточки: выключить (false) в сборке для показа цеху / руководителю практики
-const ENABLE_EASTER_EGG = true;
 
 // Оригинальный пиксельный SVG 16x16 кота-"блеп" (нарисован с нуля по сетке)
 const BLEP_CAT_SVG =
@@ -132,15 +133,19 @@ function allSchedules() {
   return base.concat(state.customSchedules || []);
 }
 
+function resolveTheme(mode) {
+  if (mode === "dark" || mode === "light") return mode;
+  return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
+}
+
 function applyTheme(theme) {
-  const t = theme === "dark" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", t);
+  const mode = (theme === "dark" || theme === "light") ? theme : "auto";
+  const eff = resolveTheme(mode);
+  document.documentElement.setAttribute("data-theme", eff);
   const seg = $("set_theme_seg");
   if (seg) {
-    seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.theme === t));
+    seg.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.theme === mode));
   }
-  const btn = $("btn_quick_theme");
-  if (btn) btn.textContent = t === "dark" ? "Светлая" : "Тёмная";
 }
 
 function switchView(viewName) {
@@ -148,10 +153,15 @@ function switchView(viewName) {
   const target = $("view_" + viewName);
   if (target) target.classList.add("active");
   document.querySelectorAll("[data-view]").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.view === viewName);
+    const isAct = btn.dataset.view === viewName;
+    btn.classList.toggle("active", isAct);
+    if (isAct) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
   const titleEl = $("topbar_title");
-  if (titleEl) titleEl.textContent = VIEW_TITLES[viewName] || "WoodCalc";
+  if (titleEl) titleEl.textContent = VIEW_TITLES[viewName] || "Xylokiln";
+  const printBtn = $("btn_print");
+  if (printBtn) printBtn.hidden = (viewName === "settings");
   const ws = document.querySelector(".workspace");
   if (ws) ws.scrollTop = 0;
 }
@@ -187,19 +197,73 @@ function populateFuelSelect() {
   }
 }
 
+function readPref(key, fallback = "") {
+  try {
+    if (!window.localStorage) return fallback;
+    const cur = localStorage.getItem(`xylokiln_${key}`);
+    if (cur !== null) return cur;
+    const legacy = localStorage.getItem(`woodcalc_${key}`);
+    return legacy !== null ? legacy : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writePref(key, value) {
+  try {
+    if (window.localStorage) localStorage.setItem(`xylokiln_${key}`, String(value));
+  } catch (_) {}
+}
+
+function getProfileSortMode() {
+  return readPref("prof_sort", "builtin") || "builtin";
+}
+
+function getSortedProfiles() {
+  const mode = getProfileSortMode();
+  return state.profiles.slice().sort((a, b) => {
+    const pa = a.pinned ? 0 : 1;
+    const pb = b.pinned ? 0 : 1;
+    if (pa !== pb) return pa - pb;
+
+    if (mode === "name") {
+      return String(a.name || "").localeCompare(String(b.name || ""), "ru");
+    }
+    if (mode === "volume_desc") {
+      const diff = (Number(b.chamber_volume_m3) || 0) - (Number(a.chamber_volume_m3) || 0);
+      if (diff !== 0) return diff;
+    } else if (mode === "volume_asc") {
+      const diff = (Number(a.chamber_volume_m3) || 0) - (Number(b.chamber_volume_m3) || 0);
+      if (diff !== 0) return diff;
+    } else if (mode === "k_desc") {
+      const diff = (Number(b.calibration_k) || 1) - (Number(a.calibration_k) || 1);
+      if (Math.abs(diff) > 1e-6) return diff;
+    } else {
+      const ba = isBuiltinProfile(a.profile_uuid) ? 0 : 1;
+      const bb = isBuiltinProfile(b.profile_uuid) ? 0 : 1;
+      if (ba !== bb) return ba - bb;
+    }
+    return String(a.name || "").localeCompare(String(b.name || ""), "ru");
+  });
+}
+
 function populateProfilesSelect() {
   const sel = $("cy_profile");
   if (!sel) return;
   const prev = sel.value;
+  const sorted = getSortedProfiles();
   sel.innerHTML =
     '<option value="">Без профиля камеры (базовый расчёт)</option>' +
-    state.profiles
-      .map((p) => `<option value="${esc(p.profile_uuid)}">${esc(p.name)} · ${p.chamber_volume_m3} м³ · k=${Number(p.calibration_k).toFixed(2)}</option>`)
+    sorted
+      .map((p) => {
+        const star = p.pinned ? "★ " : "";
+        return `<option value="${esc(p.profile_uuid)}">${star}${esc(p.name)} · ${p.chamber_volume_m3} м³ · k=${Number(p.calibration_k).toFixed(2)}</option>`;
+      })
       .join("");
-  if (prev && state.profiles.some((p) => p.profile_uuid === prev)) {
+  if (prev && sorted.some((p) => p.profile_uuid === prev)) {
     sel.value = prev;
-  } else if (state.profiles.length && !prev) {
-    sel.value = state.profiles[0].profile_uuid;
+  } else if (sorted.length && !prev) {
+    sel.value = sorted[0].profile_uuid;
   }
 }
 
@@ -283,7 +347,7 @@ function renderDryingSvg(plannedCurve, measurements = []) {
     }
   }
 
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="График сушки W(t)">
+  return `<svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="График сушки W(t)">
     ${grid}
     <polyline fill="none" stroke="var(--accent)" stroke-width="2.5" points="${pts}"/>
     ${stageDots}
@@ -355,7 +419,7 @@ function calcCycle() {
       <div class="kpi"><div class="kpi-k">Полный цикл (прогноз)</div><div class="kpi-v">≈${fmt(res.total_duration_h, 1)} ч</div><div class="kpi-s">Коридор ±15%: ${Math.round(res.total_duration_h * 0.85)}–${Math.round(res.total_duration_h * 1.15)} ч · ${fmt(res.total_duration_h / 24, 1)} сут (сушка ${fmt(res.drying_duration_h, 1)} ч)</div></div>
       <div class="kpi"><div class="kpi-k">Тепло в камеру</div><div class="kpi-v">${fmt(res.total_heat_kwh, 0)} кВт·ч</div><div class="kpi-s">Воды: ${fmt(res.water_to_evaporate_kg, 0)} кг · η≈${fmt(res.effective_efficiency * 100, 0)}%</div></div>
       <div class="kpi"><div class="kpi-k">Пик. мощность</div><div class="kpi-v">${fmt(res.peak_power_kw, 1)} кВт</div><div class="kpi-s">Средняя: ${fmt(res.average_power_kw, 1)} кВт (${esc(res.peak_stage_name)})</div></div>
-      <div class="kpi"><div class="kpi-k">Себестоимость</div><div class="kpi-v">${fmt(costPerM3, 1)} ${esc(curr)}/м³</div><div class="kpi-s">Партия: ${fmt(totalCost, 0)} ${esc(curr)}</div></div>`;
+      <div class="kpi"><div class="kpi-k">Энергозатраты</div><div class="kpi-v">${fmt(costPerM3, 1)} ${esc(curr)}/м³</div><div class="kpi-s">Партия: ${fmt(totalCost, 0)} ${esc(curr)}</div></div>`;
 
     $("cy_chart").innerHTML = renderDryingSvg(buildPlannedCurve(res));
 
@@ -418,6 +482,11 @@ async function freezeRunToJournal() {
     k_used: inp.kiln_profile ? inp.kiln_profile.calibration_k : 1.0,
     planned_duration_h: res.total_duration_h,
     planned_heat_kwh: res.total_heat_kwh,
+    warmup_duration_h: res.warmup_duration_h,
+    drying_duration_h: res.drying_duration_h,
+    conditioning_duration_h: res.conditioning_duration_h,
+    include_conditioning: Boolean(inp.include_conditioning),
+    boiler_limited_steps: Number(res.boiler_limited_steps || 0),
     planned_curve: buildPlannedCurve(res),
     frozen_snapshot: {
       frozen_at_utc: now.toISOString(),
@@ -457,7 +526,7 @@ function exportCycleCsv() {
   const { res } = state.lastCycleResult;
   const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
   const lines = [
-    ["WoodCalc", CORE_VERSION, "Pack SHA256", state.packSha256].map(q).join(";"),
+    ["Xylokiln", CORE_VERSION, "Pack SHA256", state.packSha256].map(q).join(";"),
     ["Режим", res.schedule_code, res.schedule_name, "Цикл (ч)", res.total_duration_h.toFixed(1), "Тепло (кВт·ч)", Math.round(res.total_heat_kwh)].map(q).join(";"),
     "",
     ["Стадия", "W нач %", "W кон %", "T сух C", "T мокр C", "EMC %", "v м/с", "Время ч", "Тепло кВтч", "Мощн кВт"].map(q).join(";"),
@@ -467,7 +536,7 @@ function exportCycleCsv() {
       s.air_velocity_m_s.toFixed(1), s.duration_h.toFixed(1), s.heat_kwh.toFixed(1), s.average_power_kw.toFixed(1),
     ].map(q).join(";")),
   ];
-  downloadText(`woodcalc_${res.schedule_code}.csv`, "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
+  downloadText(`xylokiln_${res.schedule_code}.csv`, "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
 }
 
 // ======================================================
@@ -475,11 +544,29 @@ function exportCycleCsv() {
 // ======================================================
 function renderJournal() {
   const sorted = state.runs.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-  $("nav_runs_badge").textContent = String(sorted.filter((r) => r.status === "active").length);
+  const activeCount = sorted.filter((r) => r.status === "active").length;
+  $("nav_runs_badge").textContent = String(activeCount);
+  const tabBadge = $("tab_runs_badge");
+  if (tabBadge) {
+    tabBadge.textContent = String(activeCount);
+    tabBadge.hidden = activeCount === 0;
+  }
 
   if (!sorted.length) {
-    $("runs_list").innerHTML = '<div class="panel-sub">Журнал пуст. Создайте партию с экрана «Цикл сушки».</div>';
-    $("run_detail_panel").innerHTML = '<div class="panel-sub">Здесь появится карточка партии: график «План vs Факт», ввод 6–8 проб S1…S8 и калибровка k_кам.</div>';
+    $("runs_list").innerHTML = '<div class="panel-sub">Партий пока нет.</div>';
+    $("run_detail_panel").innerHTML = `
+      <div class="empty-guide">
+        <h3 class="panel-title" style="margin-bottom:8px">Как вести партию в журнале</h3>
+        <ol class="empty-steps">
+          <li>Настройте камеру, породу и влажность на экране <b>«Цикл сушки»</b>.</li>
+          <li>Нажмите <b>«+ Снимок и в журнал»</b> — программа сохранит прогноз и снимок параметров.</li>
+          <li>Вносите контрольные замеры (пробы S1…S8), а после выгрузки откалибруйте <b>k_кам</b>.</li>
+        </ol>
+        <div class="btn-row" style="margin-top:12px">
+          <button type="button" class="btn" id="btn_empty_to_cycle">Перейти к расчёту цикла →</button>
+        </div>
+      </div>`;
+    $("btn_empty_to_cycle").onclick = () => switchView("cycle");
     $("pilot_metrics_box").innerHTML = "";
     return;
   }
@@ -527,16 +614,41 @@ function renderRunDetail(run) {
   const meas = (run.measurements || []).slice().sort((a, b) => a.elapsed_h - b.elapsed_h);
   const lastM = meas.length ? meas[meas.length - 1] : null;
   const hintElapsed = lastM ? Math.round(lastM.elapsed_h + 12) : 12;
+  const createdMs = Date.parse(run.created_at || "");
+  const elapsedClockH = Number.isFinite(createdMs)
+    ? Math.max(0, Math.round(((Date.now() - createdMs) / 3600000) * 2) / 2)
+    : null;
 
   let calHtml = "";
   if (run.status === "completed" && run.actual_duration_h > 0) {
-    const newK = calibrateKilnFactor(run.planned_duration_h, run.actual_duration_h, run.k_used || 1.0);
+    let newK;
+    let calNote = "";
+    const calOpts = (run.warmup_duration_h > 0 || run.drying_duration_h > 0 || run.include_conditioning)
+      ? {
+          warmup_hours: Number(run.warmup_duration_h) || 0,
+          planned_drying_hours: Number(run.drying_duration_h) || 0,
+          include_conditioning: Boolean(run.include_conditioning),
+        }
+      : null;
+    try {
+      newK = calibrateKilnFactor(run.planned_duration_h, run.actual_duration_h, run.k_used || 1.0, calOpts);
+    } catch (_) {
+      newK = calibrateKilnFactor(run.planned_duration_h, run.actual_duration_h, run.k_used || 1.0);
+      calNote = " (упрощённая оценка: факт слишком близок к длительности прогрева/ВТО)";
+    }
+    const boilerWarn = run.boiler_limited_steps > 0
+      ? `<div style="margin-top:4px;font-size:12px">Внимание: в расчёте срабатывало ограничение котла (${run.boiler_limited_steps} ступ.) — уточните мощность котла перед калибровкой.</div>`
+      : "";
     const diffH = run.planned_duration_h - run.actual_duration_h;
     const errPct = (diffH / run.actual_duration_h) * 100;
     calHtml = `<div class="risk-banner low" style="margin-top:10px">
       <strong>Партия завершена:</strong> факт <b>${fmt(run.actual_duration_h, 1)} ч</b> (план ${fmt(run.planned_duration_h, 1)} ч, ошибка ${errPct >= 0 ? "+" : ""}${fmt(errPct, 1)}%).
-      Рекомендуемый коэффициент камеры: <b>k_кам = ${newK.toFixed(3)}</b> (было ${(run.k_used || 1.0).toFixed(2)}).
-      ${run.profile_uuid ? `<div style="margin-top:8px"><button type="button" class="btn sm" id="btn_apply_cal" data-k="${newK.toFixed(3)}">Применить k=${newK.toFixed(3)} к профилю камеры</button></div>` : ""}
+      Рекомендуемый коэффициент камеры: <b>k_кам = ${newK.toFixed(3)}</b> (было ${(run.k_used || 1.0).toFixed(2)})${calNote}.
+      ${boilerWarn}
+      <div class="btn-row" style="margin-top:8px">
+        ${run.profile_uuid ? `<button type="button" class="btn sm" id="btn_apply_cal" data-k="${newK.toFixed(3)}">Применить k=${newK.toFixed(3)} к профилю камеры</button>` : ""}
+        <button type="button" class="btn sm sec" id="btn_cal_backup">Сохранить бэкап JSON</button>
+      </div>
     </div>`;
   }
 
@@ -544,6 +656,7 @@ function renderRunDetail(run) {
     const flags = [];
     if (m.outliers && m.outliers.length) flags.push("выброс");
     if (m.jump_warning) flags.push("скачок >8 п.п.");
+    if (m.pin_above_fsp_warning) flags.push("игольч. >30%");
     const spreadTxt = m.spread_mc_pct !== undefined ? `${fmt(m.min_mc_pct, 1)}–${fmt(m.max_mc_pct, 1)}% (Δ${fmt(m.spread_mc_pct, 1)})` : "—";
     return `<tr>
       <td class="num">${fmt(m.elapsed_h, 1)} ч</td>
@@ -580,21 +693,33 @@ function renderRunDetail(run) {
           ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `
             <div class="field">
               <label for="pr_s${n}">S${n} (%)</label>
-              <input id="pr_s${n}" type="number" step="0.1" placeholder="${n <= 2 ? "обяз./проба" : "опц."}">
+              <input id="pr_s${n}" type="number" inputmode="decimal" step="0.1" placeholder="${n <= 2 ? "обяз./проба" : "опц."}">
             </div>`).join("")}
         </div>
+        <div id="rm_pin_warn" class="callout-hint" style="margin-top:8px;margin-bottom:8px" hidden></div>
         <div class="form-grid cols-3">
           <div class="field">
-            <label for="rm_elapsed">Прошло от старта (ч)</label>
-            <input id="rm_elapsed" type="number" step="0.5" value="" placeholder="напр. ${hintElapsed}">
+            <div class="field-head">
+              <label for="rm_elapsed">Прошло от старта (ч)</label>
+              ${elapsedClockH !== null ? `<button type="button" class="link-btn" id="btn_fill_clock_h">По часам: ~${fmt(elapsedClockH, 1)} ч</button>` : ""}
+            </div>
+            <input id="rm_elapsed" type="number" inputmode="decimal" step="0.5" value="" placeholder="напр. ${hintElapsed}">
+          </div>
+          <div class="field">
+            <label for="rm_method">Метод замера</label>
+            <select id="rm_method">
+              <option value="pin" selected>Игольчатый влагомер</option>
+              <option value="oven">Весовой (сушильный шкаф)</option>
+              <option value="controller">Датчики контроллера</option>
+            </select>
           </div>
           <div class="field">
             <label for="rm_note">Ступень / Tсух / заметка</label>
             <input id="rm_note" type="text" placeholder="Ст.2 · 68/58 °C">
           </div>
-          <div class="field" style="justify-content:flex-end">
-            <button type="button" class="btn" id="btn_add_meas">Записать замер</button>
-          </div>
+        </div>
+        <div class="btn-row" style="margin-top:8px">
+          <button type="button" class="btn" id="btn_add_meas">Записать замер</button>
         </div>
         <div id="rm_err" class="err-box"></div>
       </div>
@@ -625,8 +750,49 @@ function renderRunDetail(run) {
   `;
 
   $("btn_export_snap").onclick = () => {
-    downloadText(`woodcalc_snapshot_${run.batch_code}.json`, JSON.stringify(run.frozen_snapshot || run, null, 2), "application/json");
+    downloadText(`xylokiln_snapshot_${run.batch_code}.json`, JSON.stringify(run.frozen_snapshot || run, null, 2), "application/json");
   };
+  if ($("btn_cal_backup")) {
+    $("btn_cal_backup").onclick = () => {
+      if (typeof window.__wcExportBackup === "function") window.__wcExportBackup();
+    };
+  }
+  if ($("btn_fill_clock_h") && elapsedClockH !== null) {
+    $("btn_fill_clock_h").onclick = () => {
+      const inp = $("rm_elapsed");
+      if (inp) inp.value = String(elapsedClockH);
+    };
+  }
+  const updateLivePinWarn = () => {
+    const box = $("rm_pin_warn");
+    const mSel = $("rm_method");
+    if (!box || !mSel) return;
+    if (mSel.value !== "pin") {
+      box.hidden = true;
+      return;
+    }
+    const over = [];
+    for (let i = 1; i <= 8; i += 1) {
+      const el = $("pr_s" + i);
+      if (!el || el.value === "") continue;
+      const v = Number(el.value);
+      if (Number.isFinite(v) && v > 30) over.push(`S${i}=${fmt(v, 1)}%`);
+    }
+    if (over.length) {
+      box.hidden = false;
+      box.innerHTML = `<span class="callout-hint-text"><b>Игольчатый влагомер выше 30% (${esc(over.join(", "))}):</b> выше точки насыщения волокна показания ориентировочны — для точного контроля используйте весовой метод (сушильный шкаф).</span>`;
+    } else {
+      box.hidden = true;
+    }
+  };
+  for (let i = 1; i <= 8; i += 1) {
+    const el = $("pr_s" + i);
+    if (el) {
+      el.addEventListener("input", updateLivePinWarn);
+      el.addEventListener("change", updateLivePinWarn);
+    }
+  }
+  if ($("rm_method")) $("rm_method").addEventListener("change", updateLivePinWarn);
   $("btn_del_run").onclick = async () => {
     if (!window.confirm(`Удалить партию ${run.batch_code}?`)) return;
     await deleteItem("runs", run.run_uuid);
@@ -654,7 +820,19 @@ function renderRunDetail(run) {
       const kVal = Number(ev.currentTarget.dataset.k);
       const prof = state.profiles.find((p) => p.profile_uuid === run.profile_uuid);
       if (!prof) return;
+      const nowIso = new Date().toISOString();
+      const oldK = Number(prof.calibration_k) || 1.0;
+      prof.k_history = Array.isArray(prof.k_history) ? prof.k_history.slice(-99) : [];
+      prof.k_history.push({
+        ts_utc: nowIso,
+        old_k: oldK,
+        new_k: kVal,
+        run_uuid: run.run_uuid,
+        batch_code: run.batch_code,
+        note: "Калибровка по завершённой партии",
+      });
       prof.calibration_k = kVal;
+      prof.updated_at = nowIso;
       await putItem("profiles", prof);
       state.profiles = await getAllStore("profiles");
       populateProfilesSelect();
@@ -681,12 +859,14 @@ function renderRunDetail(run) {
         return;
       }
       try {
+        const method = ($("rm_method") && $("rm_method").value) || "pin";
         const prevMean = lastM ? lastM.measured_mc_pct : run.mc_start_pct;
-        const summary = summarizeProbes(vals, prevMean);
+        const summary = summarizeProbes(vals, prevMean, { method });
         run.measurements.push({
           measurement_uuid: makeUuid(),
           measured_at: new Date().toISOString(),
           elapsed_h: Number(elRaw),
+          method,
           probes: vals,
           measured_mc_pct: summary.mean_mc_pct,
           min_mc_pct: summary.min_mc_pct,
@@ -694,6 +874,7 @@ function renderRunDetail(run) {
           spread_mc_pct: summary.spread_mc_pct,
           outliers: summary.outliers,
           jump_warning: summary.jump_warning,
+          pin_above_fsp_warning: summary.pin_above_fsp_warning,
           note: ($("rm_note").value || "").trim(),
         });
         run.updated_at = new Date().toISOString();
@@ -742,32 +923,11 @@ function renderRunDetail(run) {
     };
   });
   $("run_detail_panel").querySelectorAll("[data-edit-m]").forEach((btn) => {
-    btn.onclick = async () => {
+    btn.onclick = () => {
       const uid = btn.dataset.editM;
       const m = run.measurements.find((x) => x.measurement_uuid === uid);
       if (!m) return;
-      const probesStr = window.prompt("Пробы через запятую (%):", (m.probes || [m.measured_mc_pct]).join(", "));
-      if (probesStr === null) return;
-      const hStr = window.prompt("Прошло часов (ч):", String(m.elapsed_h));
-      if (hStr === null) return;
-      const noteStr = window.prompt("Заметка:", m.note || "");
-      if (noteStr === null) return;
-      const vals = probesStr.split(/[,\s;]+/).filter(Boolean).map(Number);
-      if (!vals.length || vals.some((v) => !Number.isFinite(v))) return;
-      const summary = summarizeProbes(vals, null);
-      m.probes = vals;
-      m.elapsed_h = Number(hStr);
-      m.measured_mc_pct = summary.mean_mc_pct;
-      m.min_mc_pct = summary.min_mc_pct;
-      m.max_mc_pct = summary.max_mc_pct;
-      m.spread_mc_pct = summary.spread_mc_pct;
-      m.outliers = summary.outliers;
-      m.note = noteStr.trim();
-      run.updated_at = new Date().toISOString();
-      await putItem("runs", run);
-      state.runs = await getAllStore("runs");
-      renderJournal();
-      showToast("Замер исправлен");
+      openMeasDialog(run, m);
     };
   });
 }
@@ -792,7 +952,20 @@ function calcPsychroUi() {
       <div class="kv-row"><span>Точка росы</span><b class="num">${fmt(kToC(ps.dew_point_k), 1)} °C</b></div>
       <div class="kv-row"><span>Влагосодержание</span><b class="num">${fmt(ps.humidity_ratio_kg_kg * 1000, 1)} г/кг</b></div>
       <div class="kv-row"><span>Энтальпия</span><b class="num">${fmt(ps.enthalpy_j_kg / 1000, 1)} кДж/кг</b></div>
-      <div class="kv-row"><span>Градиент сушки (W / EMC)</span><span><b class="num">${fmt(grad, 2)}</b> <span class="pill ${gs.cls}">${esc(gs.text)}</span></span></div>`;
+      <div class="kv-row"><span>Градиент сушки (W / EMC)</span><span><b class="num">${fmt(grad, 2)}</b> <span class="pill ${gs.cls}">${esc(gs.text)}</span></span></div>
+      <div class="g-scale-wrap" aria-label="Шкала градиента сушки G">
+        <div class="g-scale-bar">
+          <div class="g-zone soft"></div>
+          <div class="g-zone norm"></div>
+          <div class="g-zone risk"></div>
+          <div class="g-marker" style="left:${Math.min(100, Math.max(0, (grad / 4.5) * 100)).toFixed(1)}%" title="G = ${fmt(grad, 2)}"></div>
+        </div>
+        <div class="g-scale-labels">
+          <span>Мягкий (&lt;2.0)</span>
+          <span>Норма (2.0–3.0)</span>
+          <span>Риск (&gt;3.0)</span>
+        </div>
+      </div>`;
   } catch (e) {
     setErr("ps_err", e.message);
   }
@@ -923,10 +1096,15 @@ function calcShrinkageUi() {
       mc_target_pct: Number($("sh_w1").value),
       volume_m3: Number($("sh_vol").value),
     });
-    const sign = isAllow ? "+" : "−";
+    const fmtSignedDelta = (val) => {
+      const signed = isAllow ? val : -val;
+      const s = signed > 0 ? "+" : (signed < 0 ? "−" : "");
+      return `${s}${fmt(Math.abs(signed), 2)}`;
+    };
+    const isSwelling = d.delta_thickness_mm < 0;
     $("sh_kpis").innerHTML = `
       <div class="kpi"><div class="kpi-k">${isAllow ? "Пильный сырой размер" : "Сухой размер"}</div><div class="kpi-v">${fmt(isAllow ? d.green_thickness_mm : d.dry_thickness_mm, 2)} × ${fmt(isAllow ? d.green_width_mm : d.dry_width_mm, 2)}</div><div class="kpi-s">мм (толщ. × шир.)</div></div>
-      <div class="kpi"><div class="kpi-k">${isAllow ? "Припуск на усушку" : "Усушка"}</div><div class="kpi-v">${sign}${fmt(d.delta_thickness_mm, 2)} / ${sign}${fmt(d.delta_width_mm, 2)}</div><div class="kpi-s">мм (толщ. / шир.)</div></div>
+      <div class="kpi"><div class="kpi-k">${isAllow ? (isSwelling ? "Поправка (разбухание)" : "Припуск на усушку") : (isSwelling ? "Разбухание" : "Усушка")}</div><div class="kpi-v">${fmtSignedDelta(d.delta_thickness_mm)} / ${fmtSignedDelta(d.delta_width_mm)}</div><div class="kpi-s">мм (толщ. / шир.)</div></div>
       <div class="kpi"><div class="kpi-k">Объёмная усушка</div><div class="kpi-v">${fmt(d.volumetric_shrinkage_pct, 2)}%</div><div class="kpi-s">Потеря: ${fmt(d.volume_loss_m3, 2)} м³</div></div>
       <div class="kpi"><div class="kpi-k">${isAllow ? "Сырой (расч.) → сухой (вход)" : "Сырой (вход) → сухой (расч.)"}</div><div class="kpi-v">${fmt(d.volume_green_m3, 2)} → ${fmt(d.volume_dry_m3, 2)}</div><div class="kpi-s">м³</div></div>`;
 
@@ -955,70 +1133,193 @@ function calcShrinkageUi() {
 // ======================================================
 // SCREEN 5: НАСТРОЙКИ, ПРОФИЛИ, ДИАГНОСТИКА, ПАСХАЛКА
 // ======================================================
-function renderProfilesSettings() {
-  $("profiles_list").innerHTML = state.profiles.map((p) => `
-    <div class="kv-row">
-      <div>
-        <b>${esc(p.name)}</b> <span class="pill">k=${Number(p.calibration_k).toFixed(2)}</span>
-        <div class="panel-sub">${p.chamber_volume_m3} м³ · Tmax ${Math.round(kToC(p.max_temp_k))} °C · v=${p.air_velocity_m_s} м/с · котёл ${p.boiler_power_w ? Math.round(p.boiler_power_w / 1000) + " кВт" : "без огр."} · ${p.has_vfd ? "ПЧ" : "без ПЧ"}</div>
-      </div>
-      <div class="btn-row">
-        <button type="button" class="btn sm sec" data-edit-prof="${esc(p.profile_uuid)}">Изм. k</button>
-        ${state.profiles.length > 1 ? `<button type="button" class="btn sm danger" data-del-prof="${esc(p.profile_uuid)}">×</button>` : ""}
-      </div>
-    </div>`).join("");
+function normalizeProfileName(str) {
+  return String(str || "").trim().replace(/\s+/g, " ").toLowerCase();
+}
 
-  $("profiles_list").querySelectorAll("[data-edit-prof]").forEach((b) => {
+function openDialog(dlg) {
+  if (!dlg) return;
+  if (typeof dlg.showModal === "function") {
+    if (!dlg.open) dlg.showModal();
+  } else {
+    dlg.setAttribute("open", "");
+  }
+}
+
+function closeDialog(dlg) {
+  if (!dlg) return;
+  if (typeof dlg.close === "function") {
+    if (dlg.open) dlg.close();
+  } else {
+    dlg.removeAttribute("open");
+  }
+}
+
+let editingProfileUuid = null;
+let selectProfileAfterSave = false;
+
+function openProfileDialog(profile, { selectOnSave = false } = {}) {
+  const dlg = $("profile_dialog");
+  if (!dlg) return;
+  editingProfileUuid = profile ? profile.profile_uuid : null;
+  selectProfileAfterSave = selectOnSave;
+  setErr("pf_err", "");
+
+  const isEdit = Boolean(profile);
+  const isBuiltin = isEdit && isBuiltinProfile(profile.profile_uuid);
+  $("pf_dlg_title").textContent = isEdit ? "Настройка профиля камеры" : "Новый профиль камеры";
+  $("pf_name").value = isEdit ? (profile.name || "") : "";
+  $("pf_vol").value = isEdit ? String(profile.chamber_volume_m3) : "40";
+  $("pf_tmax").value = isEdit ? String(Math.round(kToC(profile.max_temp_k))) : "85";
+  $("pf_vel").value = isEdit ? String(profile.air_velocity_m_s) : "2.0";
+  $("pf_k").value = isEdit ? Number(profile.calibration_k).toFixed(2) : "1.00";
+  $("pf_boiler").value = isEdit && profile.boiler_power_w ? String(Math.round(profile.boiler_power_w / 1000)) : "";
+  $("pf_fan").value = isEdit && Number.isFinite(profile.fan_power_w) ? String(Number((profile.fan_power_w / 1000).toFixed(1))) : "11";
+  $("pf_humid").value = isEdit && profile.humidification ? profile.humidification : "spray";
+  $("pf_vfd").checked = Boolean(isEdit && profile.has_vfd);
+
+  const delBtn = $("btn_pf_delete");
+  if (delBtn) delBtn.hidden = !isEdit;
+  const resetBtn = $("btn_pf_reset");
+  if (resetBtn) resetBtn.hidden = !isBuiltin;
+
+  const histWrap = $("pf_k_history_wrap");
+  const histList = $("pf_k_history_list");
+  const hist = isEdit && Array.isArray(profile.k_history) ? profile.k_history : [];
+  if (histWrap && histList) {
+    histWrap.open = false;
+    histWrap.hidden = hist.length === 0;
+    histList.innerHTML = hist.slice(-15).reverse().map((h) => {
+      const dt = h.ts_utc ? String(h.ts_utc).slice(0, 16).replace("T", " ") : "—";
+      const note = h.batch_code ? `Партия ${h.batch_code}` : (h.note || "");
+      return `<div class="k-hist-item"><span>${esc(dt)} · ${esc(note)}</span><b class="num">${Number(h.old_k).toFixed(2)} → ${Number(h.new_k).toFixed(2)}</b></div>`;
+    }).join("");
+  }
+
+  openDialog(dlg);
+  setTimeout(() => $("pf_name").focus(), 20);
+}
+
+let editingMeasCtx = null;
+
+function openMeasDialog(run, meas) {
+  const dlg = $("meas_dialog");
+  if (!dlg) return;
+  editingMeasCtx = { runUuid: run.run_uuid, measUuid: meas.measurement_uuid };
+  setErr("md_err", "");
+  $("md_probes").value = (meas.probes || [meas.measured_mc_pct]).join(", ");
+  $("md_elapsed").value = String(meas.elapsed_h);
+  $("md_method").value = meas.method || "pin";
+  $("md_note").value = meas.note || "";
+  openDialog(dlg);
+  setTimeout(() => $("md_probes").focus(), 20);
+}
+
+function isDefaultProfileModified(cur, def) {
+  return (
+    cur.name !== def.name ||
+    Number(cur.chamber_volume_m3) !== Number(def.chamber_volume_m3) ||
+    Math.abs(Number(cur.max_temp_k) - Number(def.max_temp_k)) > 0.05 ||
+    Math.abs(Number(cur.air_velocity_m_s) - Number(def.air_velocity_m_s)) > 1e-4 ||
+    (cur.boiler_power_w || null) !== (def.boiler_power_w || null) ||
+    Number(cur.fan_power_w || 0) !== Number(def.fan_power_w || 0) ||
+    Boolean(cur.has_vfd) !== Boolean(def.has_vfd) ||
+    (cur.humidification || "steam") !== (def.humidification || "steam") ||
+    Math.abs((Number(cur.calibration_k) || 1) - (Number(def.calibration_k) || 1)) > 1e-4
+  );
+}
+
+function renderProfilesSettings() {
+  const sortSel = $("prof_sort");
+  if (sortSel) sortSel.value = getProfileSortMode();
+
+  const sorted = getSortedProfiles();
+  if (!sorted.length) {
+    $("profiles_list").innerHTML = '<div class="panel-sub">Список профилей пуст. Добавьте камеру или нажмите «Вернуть базовые».</div>';
+    return;
+  }
+
+  const pinSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z"/></svg>';
+
+  $("profiles_list").innerHTML = sorted.map((p) => {
+    const builtin = isBuiltinProfile(p.profile_uuid);
+    const pinned = Boolean(p.pinned);
+    const fanKw = Number.isFinite(p.fan_power_w) ? `${Number((p.fan_power_w / 1000).toFixed(1))} кВт` : "—";
+    return `
+    <div class="kv-row prof-row${builtin ? " is-builtin" : ""}${pinned ? " is-pinned" : ""}">
+      <div class="prof-info">
+        <div class="prof-title-line">
+          <b>${esc(p.name)}</b>
+          <span class="pill">k=${Number(p.calibration_k).toFixed(2)}</span>
+          ${builtin ? '<span class="pill builtin">Базовый</span>' : ""}
+        </div>
+        <div class="panel-sub">${p.chamber_volume_m3} м³ · Tmax ${Math.round(kToC(p.max_temp_k))} °C · v=${p.air_velocity_m_s} м/с · котёл ${p.boiler_power_w ? Math.round(p.boiler_power_w / 1000) + " кВт" : "без огр."} · вент. ${fanKw} · ${p.has_vfd ? "ПЧ" : "без ПЧ"}</div>
+      </div>
+      <div class="btn-row prof-actions">
+        <button type="button" class="btn sm sec btn-pin${pinned ? " pinned" : ""}" data-pin-prof="${esc(p.profile_uuid)}" title="${pinned ? "Открепить профиль" : "Закрепить сверху"}" aria-label="${pinned ? "Открепить профиль" : "Закрепить сверху"}" aria-pressed="${pinned ? "true" : "false"}">${pinSvg}</button>
+        <button type="button" class="btn sm sec" data-use-prof="${esc(p.profile_uuid)}">Выбрать →</button>
+        <button type="button" class="btn sm sec" data-edit-prof="${esc(p.profile_uuid)}">Настроить</button>
+      </div>
+    </div>`;
+  }).join("");
+
+  $("profiles_list").querySelectorAll("[data-pin-prof]").forEach((b) => {
     b.onclick = async () => {
-      const p = state.profiles.find((x) => x.profile_uuid === b.dataset.editProf);
+      const p = state.profiles.find((x) => x.profile_uuid === b.dataset.pinProf);
       if (!p) return;
-      const val = window.prompt(`Поправочный коэффициент скорости k_кам для «${p.name}» (0.40..2.50):`, String(p.calibration_k));
-      if (val === null) return;
-      const num = Number(val);
-      if (!(num >= 0.4 && num <= 2.5)) {
-        showToast("Допустимый диапазон k_кам: 0.40..2.50");
-        return;
-      }
-      p.calibration_k = num;
+      p.pinned = !p.pinned;
+      p.updated_at = new Date().toISOString();
       await putItem("profiles", p);
       state.profiles = await getAllStore("profiles");
       populateProfilesSelect();
       renderProfilesSettings();
-      calcCycle();
-      showToast("Коэффициент k_кам сохранён");
+      showToast(p.pinned ? `Закреплён: ${p.name}` : `Откреплён: ${p.name}`);
     };
   });
-  $("profiles_list").querySelectorAll("[data-del-prof]").forEach((b) => {
-    b.onclick = async () => {
-      if (!window.confirm("Удалить профиль камеры?")) return;
-      await deleteItem("profiles", b.dataset.delProf);
-      state.profiles = await getAllStore("profiles");
-      populateProfilesSelect();
-      renderProfilesSettings();
+
+  $("profiles_list").querySelectorAll("[data-use-prof]").forEach((b) => {
+    b.onclick = () => {
+      const uid = b.dataset.useProf;
+      const p = state.profiles.find((x) => x.profile_uuid === uid);
+      if (!p) return;
+      $("cy_profile").value = uid;
       calcCycle();
+      switchView("cycle");
+      showToast(`Выбрана камера: ${p.name}`);
+    };
+  });
+
+  $("profiles_list").querySelectorAll("[data-edit-prof]").forEach((b) => {
+    b.onclick = () => {
+      const p = state.profiles.find((x) => x.profile_uuid === b.dataset.editProf);
+      if (!p) return;
+      openProfileDialog(p);
     };
   });
 }
 
 function downloadText(filename, text, mime) {
   const blob = new Blob([text], { type: mime });
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
+  a.href = url;
   a.download = filename;
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function showEasterCard() {
-  if (!ENABLE_EASTER_EGG) return;
   const q = EASTER_QUOTES[state.quoteIdx % EASTER_QUOTES.length];
   $("easter_quote").innerHTML = `${esc(q)}${BLEP_CAT_SVG}`;
-  $("easter_meta").textContent = `WoodCalc ${CORE_VERSION} · local physics core`;
+  $("easter_meta").textContent = `Xylokiln ${CORE_VERSION} · local physics core`;
   $("easter_modal").classList.add("open");
 }
 
 function bindEasterTrigger(el) {
-  if (!el || !ENABLE_EASTER_EGG) return;
+  if (!el) return;
   el.addEventListener("click", () => {
     state.easterClicks += 1;
     clearTimeout(state.easterTimer);
@@ -1034,10 +1335,19 @@ function bindEasterTrigger(el) {
 async function registerSw() {
   if (!("serviceWorker" in navigator)) return;
   try {
-    const reg = await navigator.serviceWorker.register("./sw.js");
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    const reg = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") reg.update().catch(() => {});
+    });
+    let swReloading = false;
     const showUpdate = (worker) => {
       $("update_banner").classList.add("show");
       $("btn_apply_update").onclick = () => {
+        const hasActive = state.runs.some((r) => r.status === "active");
+        if (hasActive && !window.confirm("Есть активная партия. Убедитесь, что текущий замер записан. Перезагрузить приложение для обновления?")) {
+          return;
+        }
         worker.postMessage({ type: "SKIP_WAITING" });
       };
     };
@@ -1051,7 +1361,11 @@ async function registerSw() {
         }
       });
     });
-    navigator.serviceWorker.addEventListener("controllerchange", () => window.location.reload());
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || swReloading) return;
+      swReloading = true;
+      window.location.reload();
+    });
   } catch (_) {}
 }
 
@@ -1066,14 +1380,54 @@ async function init() {
     navigator.storage.persist().catch(() => {});
   }
 
-  // Загружаем read-only пакет USDA и его метаданные подписи
+  setDbEventHandler((_type, msg) => showToast(msg));
+  if ($("btn_print")) {
+    $("btn_print").onclick = () => window.print();
+  }
+  // Скрытая карточка активна только в Настройках
+  bindEasterTrigger($("settings_ver_pill"));
+  if ($("btn_close_easter")) $("btn_close_easter").onclick = () => $("easter_modal").classList.remove("open");
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && $("easter_modal") && $("easter_modal").classList.contains("open")) {
+      $("easter_modal").classList.remove("open");
+    }
+  });
+  if ($("btn_next_quote")) {
+    $("btn_next_quote").onclick = () => {
+      state.quoteIdx = (state.quoteIdx + 1) % EASTER_QUOTES.length;
+      showEasterCard();
+    };
+  }
+
+  // Загружаем read-only пакет USDA и проверяем реальный SHA-256 по сырым байтам
   const [packRes, sigRes] = await Promise.all([
     fetch("./packs/woodcalc_usda_base_v1.json"),
     fetch("./packs/woodcalc_usda_base_v1.sig.json"),
   ]);
-  state.basePack = await packRes.json();
+  if (!packRes.ok || !sigRes.ok) {
+    throw new Error("Не удалось загрузить базовый пакет режимов USDA");
+  }
+  const packBuf = await packRes.arrayBuffer();
   const sigMeta = await sigRes.json();
-  state.packSha256 = sigMeta.sha256 || "—";
+  if (!sigMeta || typeof sigMeta.sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(sigMeta.sha256)) {
+    throw new Error("Манифест пакета USDA не содержит корректный SHA-256.");
+  }
+  let verifiedSha = sigMeta.sha256;
+  if (globalThis.isSecureContext && globalThis.crypto && globalThis.crypto.subtle) {
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", packBuf);
+    const actualSha = Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+    if (actualSha !== sigMeta.sha256.toLowerCase()) {
+      throw new Error("Контрольная сумма SHA-256 пакета режимов USDA не совпадает — файл повреждён.");
+    }
+    verifiedSha = actualSha;
+    state.packSha256Status = "verified";
+  } else {
+    state.packSha256Status = "insecure_context";
+  }
+  state.basePack = JSON.parse(new TextDecoder("utf-8").decode(packBuf));
+  state.packSha256 = verifiedSha;
 
   state.settings = await loadSettings();
   state.profiles = await ensureSeedProfiles();
@@ -1087,13 +1441,16 @@ async function init() {
   $("cy_boiler_eff").value = Math.round((state.settings.boiler_efficiency || 0.78) * 100);
 
   const shortHash = String(state.packSha256).slice(0, 12);
-  $("sb_ver_trigger").textContent = `WoodCalc v${CORE_VERSION}`;
+  $("sb_ver_trigger").textContent = `Xylokiln v${CORE_VERSION}`;
   $("settings_ver_pill").textContent = `v${CORE_VERSION}`;
   $("sb_pack_hash").textContent = `Пакет: ${state.basePack.pack_id} v${state.basePack.pack_version} (${shortHash})`;
   $("sb_pack_info").textContent = `${state.basePack.pack_id} · ${(state.basePack.schedules || []).length} реж.`;
+  const shaStatusTxt = state.packSha256Status === "verified"
+    ? "SHA-256 проверен"
+    : "SHA-256 не проверен (HTTP — откройте через HTTPS или localhost)";
   $("set_pack_meta").textContent =
     `Ядро: v${CORE_VERSION} · Схема БД: v${DB_SCHEMA_VERSION} · Пакет: ${state.basePack.pack_id} v${state.basePack.pack_version} ` +
-    `(${(state.basePack.schedules || []).length} режимов, valid_from ${state.basePack.valid_from}, SHA-256: ${shortHash}…)`;
+    `(${(state.basePack.schedules || []).length} режимов, valid_from ${state.basePack.valid_from}, ${shaStatusTxt}: ${shortHash}…)`;
 
   populateSpeciesSelects();
   populateFuelSelect();
@@ -1119,12 +1476,89 @@ async function init() {
     });
   });
 
+  // Защита числовых полей от случайного изменения колесом мыши при прокрутке
+  document.addEventListener("wheel", () => {
+    const el = document.activeElement;
+    if (el && el.tagName === "INPUT" && el.type === "number") el.blur();
+  }, { passive: true });
+
+  const debounce = (fn, ms = 250) => {
+    let t = null;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...args), ms);
+    };
+  };
+  const liveCycle = debounce(() => calcCycle(), 250);
+  const liveThick = debounce(() => {
+    const v = Number($("cy_thick").value);
+    if (Number.isFinite(v) && v >= 5 && v <= 300) {
+      refreshCycleScheduleOptions();
+      calcCycle();
+    }
+  }, 250);
+
   // События экрана 1 (Цикл)
+  if ($("btn_edit_active_profile")) {
+    $("btn_edit_active_profile").onclick = () => {
+      const cur = getSelectedProfile();
+      openProfileDialog(cur, { selectOnSave: !cur });
+    };
+  }
   ["cy_species", "cy_thick"].forEach((id) => {
     $(id).addEventListener("change", () => { refreshCycleScheduleOptions(); calcCycle(); });
   });
+  $("cy_thick").addEventListener("input", liveThick);
+  const updateEnvSummary = () => {
+    const el = $("cy_env_summary");
+    if (!el) return;
+    const ti = $("cy_tinit").value || "10";
+    const ta = $("cy_tamb").value || "5";
+    const rh = $("cy_rhamb").value || "75";
+    const vto = $("cy_cond").checked ? "ВТО вкл." : "без ВТО";
+    el.textContent = `${ti} °C · улица ${ta} °C / ${rh}% · ${vto}`;
+  };
+  updateEnvSummary();
+
+  const SEASON_PRESETS = {
+    winter: { tinit: -5, tamb: -10, rhamb: 80, label: "Зима" },
+    spring: { tinit: 10, tamb: 5, rhamb: 75, label: "Весна–Осень" },
+    summer: { tinit: 20, tamb: 22, rhamb: 65, label: "Лето" },
+  };
+  if ($("cy_season_chips")) {
+    $("cy_season_chips").querySelectorAll("[data-season]").forEach((btn) => {
+      btn.onclick = () => {
+        const p = SEASON_PRESETS[btn.dataset.season];
+        if (!p) return;
+        $("cy_tinit").value = String(p.tinit);
+        $("cy_tamb").value = String(p.tamb);
+        $("cy_rhamb").value = String(p.rhamb);
+        $("cy_season_chips").querySelectorAll("[data-season]").forEach((b) => b.classList.toggle("active", b === btn));
+        updateEnvSummary();
+        calcCycle();
+        showToast(`Условия: ${p.label}`);
+      };
+    });
+  }
+
   ["cy_profile", "cy_vol", "cy_tinit", "cy_w0", "cy_w1", "cy_tamb", "cy_rhamb", "cy_sched", "cy_cond"].forEach((id) => {
-    $(id).addEventListener("change", calcCycle);
+    $(id).addEventListener("change", () => {
+      if (id === "cy_tinit" || id === "cy_tamb" || id === "cy_rhamb" || id === "cy_cond") updateEnvSummary();
+      calcCycle();
+    });
+  });
+  ["cy_vol", "cy_tinit", "cy_w0", "cy_w1", "cy_tamb", "cy_rhamb"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      if (id === "cy_tinit" || id === "cy_tamb" || id === "cy_rhamb") updateEnvSummary();
+      const raw = $(id).value;
+      if (raw !== "" && Number.isFinite(Number(raw))) liveCycle();
+    });
+  });
+  ["cy_fuel_price", "cy_elec_price", "cy_boiler_eff"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const raw = $(id).value;
+      if (raw !== "" && Number.isFinite(Number(raw))) liveCycle();
+    });
   });
   ["cy_fuel", "cy_fuel_price", "cy_elec_price", "cy_boiler_eff"].forEach((id) => {
     $(id).addEventListener("change", async () => {
@@ -1156,9 +1590,42 @@ async function init() {
     switchView("shrinkage");
   };
 
+  // Подвкладки экрана 3 (Психрометр / Справочник / Свой режим)
+  const switchSchedTab = (tabName) => {
+    if ($("sched_subtabs")) {
+      $("sched_subtabs").querySelectorAll("[data-sched-tab]").forEach((btn) => {
+        const act = btn.dataset.schedTab === tabName;
+        btn.classList.toggle("active", act);
+        btn.setAttribute("aria-selected", act ? "true" : "false");
+      });
+    }
+    document.querySelectorAll("[data-sched-pane]").forEach((pane) => {
+      pane.hidden = pane.dataset.schedPane !== tabName;
+    });
+  };
+  if ($("sched_subtabs")) {
+    $("sched_subtabs").querySelectorAll("[data-sched-tab]").forEach((btn) => {
+      btn.onclick = () => switchSchedTab(btn.dataset.schedTab);
+    });
+  }
+
   // События экрана 3 (Психрометрия + Режимы + Конструктор)
+  const livePsychro = debounce(() => calcPsychroUi(), 220);
+  const liveSched = debounce(() => calcScheduleBrowser(), 220);
   ["ps_td", "ps_tw", "ps_mc", "ps_sp"].forEach((id) => $(id).addEventListener("change", calcPsychroUi));
+  ["ps_td", "ps_tw", "ps_mc"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const raw = $(id).value;
+      if (raw !== "" && Number.isFinite(Number(raw))) livePsychro();
+    });
+  });
   ["sc_sp", "sc_th", "sc_mc", "sc_code"].forEach((id) => $(id).addEventListener("change", calcScheduleBrowser));
+  ["sc_th", "sc_mc"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const raw = $(id).value;
+      if (raw !== "" && Number.isFinite(Number(raw))) liveSched();
+    });
+  });
   $("cs_sp").addEventListener("change", renderCustomEditor);
   $("btn_clone_sched").onclick = () => {
     const sched = selectActiveSchedule(allSchedules(), $("sc_sp").value, Number($("sc_th").value) / 1000.0, { schedule_code: $("sc_code").value || null });
@@ -1176,7 +1643,8 @@ async function init() {
       v: Number(st.air_velocity_m_s.toFixed(1)),
     }));
     renderCustomEditor();
-    showToast("Режим скопирован в конструктор");
+    switchSchedTab("custom");
+    showToast("Режим скопирован в «Свой режим»");
   };
   $("btn_cs_add_step").onclick = () => {
     const last = state.csSteps[state.csSteps.length - 1] || { mc_to_pct: 20, td_c: 70, tw_c: 55, v: 2.0 };
@@ -1225,6 +1693,7 @@ async function init() {
         doc_code: "USER",
         doc_edition: "custom",
         verified: false,
+        updated_at: new Date().toISOString(),
         steps,
       };
       await putItem("custom_schedules", sched);
@@ -1247,8 +1716,15 @@ async function init() {
       calcShrinkageUi();
     };
   });
+  const liveShrink = debounce(() => calcShrinkageUi(), 250);
   ["sh_sp", "sh_cut", "sh_thick", "sh_width", "sh_len", "sh_vol", "sh_w0", "sh_w1"].forEach((id) => {
     $(id).addEventListener("change", calcShrinkageUi);
+  });
+  ["sh_thick", "sh_width", "sh_len", "sh_vol", "sh_w0", "sh_w1"].forEach((id) => {
+    $(id).addEventListener("input", () => {
+      const raw = $(id).value;
+      if (raw !== "" && Number.isFinite(Number(raw))) liveShrink();
+    });
   });
 
   // События экрана 5 (Настройки)
@@ -1260,55 +1736,326 @@ async function init() {
   $("set_theme_seg").querySelectorAll("button").forEach((b) => {
     b.onclick = () => setTheme(b.dataset.theme);
   });
-  $("btn_quick_theme").onclick = () => setTheme(state.settings.theme === "dark" ? "light" : "dark");
-  $("set_currency").addEventListener("change", async () => {
-    const val = ($("set_currency").value || "").trim() || "BYN";
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSysTheme = () => {
+      if (!state.settings || state.settings.theme === "auto") applyTheme("auto");
+    };
+    if (typeof mq.addEventListener === "function") mq.addEventListener("change", onSysTheme);
+  }
+  const updateCurrencyChips = () => {
+    const cur = String(state.settings.currency || "BYN").trim().toUpperCase();
+    if ($("set_curr_chips")) {
+      $("set_curr_chips").querySelectorAll("[data-curr]").forEach((b) => {
+        b.classList.toggle("active", b.dataset.curr === cur);
+      });
+    }
+  };
+  const applyCurrency = async (rawVal) => {
+    const val = String(rawVal || "").trim() || "BYN";
     state.settings.currency = val;
     $("set_currency").value = val;
+    updateCurrencyChips();
     await saveSetting("currency", val);
     calcCycle();
     showToast(`Валюта: ${val}`);
-  });
-  $("btn_add_profile").onclick = async () => {
-    const name = window.prompt("Название камеры (например: Камера №2 40 м³):");
-    if (!name || !name.trim()) return;
-    const vol = Number(window.prompt("Объём загрузки (м³):", "40")) || 40;
-    const tmax = Number(window.prompt("Макс. температура Tmax (°C):", "85")) || 85;
-    const vel = Number(window.prompt("Скорость воздуха v (м/с):", "2.0")) || 2.0;
-    const prof = {
-      profile_uuid: makeUuid(),
-      vendor: "Цех",
-      model_code: `K-${Math.round(vol)}`,
-      name: name.trim(),
-      chamber_volume_m3: vol,
-      max_temp_k: cToK(tmax),
-      air_velocity_m_s: vel,
-      boiler_power_w: null,
-      fan_power_w: 11000,
-      has_vfd: false,
-      vfd_low_mc_factor: 0.70,
-      humidification: "spray",
-      enclosure_u_w_m2_k: 0.75,
-      calibration_k: 1.0,
-      notes: "",
+  };
+  updateCurrencyChips();
+  $("set_currency").addEventListener("change", () => applyCurrency($("set_currency").value));
+  if ($("set_curr_chips")) {
+    $("set_curr_chips").querySelectorAll("[data-curr]").forEach((b) => {
+      b.onclick = () => applyCurrency(b.dataset.curr);
+    });
+  }
+  // Закрываемая выделяшка про хранилище iOS Safari
+  const iosHint = $("ios_storage_hint");
+  if (iosHint) {
+    if (readPref("hide_ios_hint") === "1") {
+      iosHint.hidden = true;
+    }
+    if ($("btn_hide_ios_hint")) {
+      $("btn_hide_ios_hint").onclick = () => {
+        iosHint.hidden = true;
+        writePref("hide_ios_hint", "1");
+      };
+    }
+  }
+
+  // Сортировка профилей и возврат базовых
+  if ($("prof_sort")) {
+    $("prof_sort").value = getProfileSortMode();
+    $("prof_sort").addEventListener("change", () => {
+      writePref("prof_sort", $("prof_sort").value);
+      populateProfilesSelect();
+      renderProfilesSettings();
+    });
+  }
+  if ($("btn_restore_defaults")) {
+    $("btn_restore_defaults").onclick = async () => {
+      const byId = new Map(state.profiles.map((p) => [p.profile_uuid, p]));
+      const missingCount = DEFAULT_PROFILES.filter((d) => !byId.has(d.profile_uuid)).length;
+      const modifiedCount = DEFAULT_PROFILES.filter((d) => {
+        const cur = byId.get(d.profile_uuid);
+        return cur && isDefaultProfileModified(cur, d);
+      }).length;
+
+      if (missingCount === 0 && modifiedCount === 0) {
+        showToast("Все базовые профили уже в исходном состоянии");
+        return;
+      }
+
+      let resetModified = false;
+      if (modifiedCount > 0) {
+        const msg = missingCount > 0
+          ? "Восстановить удалённые базовые профили и сбросить изменённые базовые к исходным значениям?\nПользовательские камеры не пострадают."
+          : "Сбросить изменённые базовые профили к исходным заводским значениям?\nПользовательские камеры не пострадают.";
+        if (!window.confirm(msg)) return;
+        resetModified = true;
+      }
+
+      const res = await restoreDefaultProfiles({ resetModified });
+      state.profiles = res.profiles;
+      populateProfilesSelect();
+      renderProfilesSettings();
+      calcCycle();
+      showToast(resetModified ? "Базовые профили восстановлены и сброшены" : "Удалённые базовые профили восстановлены");
     };
-    await putItem("profiles", prof);
+  }
+
+  // GUI-диалог профиля сушильной камеры (закрытие только кнопками или Esc)
+  const pfDlg = $("profile_dialog");
+  $("btn_add_profile").onclick = () => openProfileDialog(null);
+  $("btn_pf_close").onclick = () => closeDialog(pfDlg);
+  $("btn_pf_cancel").onclick = () => closeDialog(pfDlg);
+  $("btn_pf_delete").onclick = async () => {
+    if (!editingProfileUuid) return;
+    const p = state.profiles.find((x) => x.profile_uuid === editingProfileUuid);
+    if (!p) return;
+    const isBuiltin = isBuiltinProfile(p.profile_uuid);
+    const msg = isBuiltin
+      ? `Удалить базовый профиль «${p.name}»?\nЕго всегда можно вернуть кнопкой «Вернуть базовые».`
+      : `Удалить профиль камеры «${p.name}»?`;
+    if (!window.confirm(msg)) return;
+    await deleteItem("profiles", p.profile_uuid);
     state.profiles = await getAllStore("profiles");
     populateProfilesSelect();
     renderProfilesSettings();
     calcCycle();
-    showToast("Профиль камеры добавлен");
+    closeDialog(pfDlg);
+    showToast("Профиль удалён");
   };
-  $("btn_export_db").onclick = async () => {
+  $("btn_pf_reset").onclick = () => {
+    const def = DEFAULT_PROFILES.find((d) => d.profile_uuid === editingProfileUuid);
+    if (!def) return;
+    $("pf_name").value = def.name;
+    $("pf_vol").value = String(def.chamber_volume_m3);
+    $("pf_tmax").value = String(Math.round(kToC(def.max_temp_k)));
+    $("pf_vel").value = String(def.air_velocity_m_s);
+    $("pf_k").value = Number(def.calibration_k).toFixed(2);
+    $("pf_boiler").value = def.boiler_power_w ? String(Math.round(def.boiler_power_w / 1000)) : "";
+    $("pf_fan").value = Number.isFinite(def.fan_power_w) ? String(Number((def.fan_power_w / 1000).toFixed(1))) : "9";
+    $("pf_humid").value = def.humidification || "steam";
+    $("pf_vfd").checked = Boolean(def.has_vfd);
+    setErr("pf_err", "");
+    showToast("Значения сброшены — нажмите «Сохранить»");
+  };
+
+  $("pf_form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    setErr("pf_err", "");
+    const name = ($("pf_name").value || "").trim().replace(/\s+/g, " ");
+    if (!name) {
+      setErr("pf_err", "Укажите название камеры.");
+      $("pf_name").focus();
+      return;
+    }
+    const normName = normalizeProfileName(name);
+    const dup = state.profiles.find(
+      (p) => p.profile_uuid !== editingProfileUuid && normalizeProfileName(p.name) === normName
+    );
+    if (dup) {
+      setErr("pf_err", `Камера «${dup.name}» уже существует — задайте уникальное название.`);
+      $("pf_name").focus();
+      return;
+    }
+
+    const vol = Number($("pf_vol").value);
+    const tmax = Number($("pf_tmax").value);
+    const vel = Number($("pf_vel").value);
+    const kVal = Number($("pf_k").value);
+    const boilerRaw = ($("pf_boiler").value || "").trim();
+    const boilerKw = boilerRaw === "" ? null : Number(boilerRaw);
+    const fanRaw = ($("pf_fan").value || "").trim();
+    const fanKw = fanRaw === "" ? 0 : Number(fanRaw);
+    const humid = $("pf_humid").value;
+    const hasVfd = $("pf_vfd").checked;
+
+    if (!(Number.isFinite(vol) && vol >= 1 && vol <= 5000)) {
+      setErr("pf_err", "Объём загрузки должен быть от 1 до 5000 м³.");
+      return;
+    }
+    if (!(Number.isFinite(tmax) && tmax >= 30 && tmax <= 200)) {
+      setErr("pf_err", "Макс. температура Tmax должна быть от 30 до 200 °C.");
+      return;
+    }
+    if (!(Number.isFinite(vel) && vel >= 0.2 && vel <= 15)) {
+      setErr("pf_err", "Скорость воздуха должна быть от 0.2 до 15 м/с.");
+      return;
+    }
+    if (!(Number.isFinite(kVal) && kVal >= 0.40 && kVal <= 2.50)) {
+      setErr("pf_err", "Коэффициент k_кам должен быть в диапазоне 0.40..2.50.");
+      return;
+    }
+    if (boilerKw !== null && !(Number.isFinite(boilerKw) && boilerKw >= 1 && boilerKw <= 20000)) {
+      setErr("pf_err", "Мощность котла: оставьте пустой или укажите от 1 до 20000 кВт.");
+      return;
+    }
+    if (!(Number.isFinite(fanKw) && fanKw >= 0 && fanKw <= 500)) {
+      setErr("pf_err", "Мощность вентиляторов должна быть от 0 до 500 кВт.");
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const existing = editingProfileUuid
+      ? state.profiles.find((p) => p.profile_uuid === editingProfileUuid)
+      : null;
+
+    let kHistory = existing && Array.isArray(existing.k_history) ? existing.k_history.slice(-99) : [];
+    if (existing && Math.abs((Number(existing.calibration_k) || 1.0) - kVal) > 1e-6) {
+      kHistory.push({
+        ts_utc: nowIso,
+        old_k: Number(existing.calibration_k) || 1.0,
+        new_k: kVal,
+        run_uuid: null,
+        batch_code: "",
+        note: "Правка в форме профиля",
+      });
+    }
+
+    const prof = existing
+      ? {
+          ...existing,
+          name,
+          chamber_volume_m3: vol,
+          max_temp_k: cToK(tmax),
+          air_velocity_m_s: vel,
+          boiler_power_w: boilerKw === null ? null : Math.round(boilerKw * 1000),
+          fan_power_w: Math.round(fanKw * 1000),
+          has_vfd: hasVfd,
+          humidification: humid,
+          calibration_k: kVal,
+          k_history: kHistory,
+          updated_at: nowIso,
+        }
+      : {
+          profile_uuid: makeUuid(),
+          vendor: "Цех",
+          model_code: `K-${Math.round(vol)}`,
+          name,
+          chamber_volume_m3: vol,
+          max_temp_k: cToK(tmax),
+          air_velocity_m_s: vel,
+          boiler_power_w: boilerKw === null ? null : Math.round(boilerKw * 1000),
+          fan_power_w: Math.round(fanKw * 1000),
+          has_vfd: hasVfd,
+          vfd_low_mc_factor: 0.70,
+          humidification: humid,
+          enclosure_u_w_m2_k: 0.75,
+          calibration_k: kVal,
+          pinned: false,
+          k_history: [],
+          updated_at: nowIso,
+          notes: "",
+        };
+
+    await putItem("profiles", prof);
+    state.profiles = await getAllStore("profiles");
+    populateProfilesSelect();
+    if (selectProfileAfterSave) {
+      $("cy_profile").value = prof.profile_uuid;
+    }
+    renderProfilesSettings();
+    calcCycle();
+    closeDialog(pfDlg);
+    showToast(existing ? "Профиль камеры обновлён" : "Профиль камеры добавлен");
+  });
+
+  // GUI-диалог редактирования замера (закрытие только кнопками или Esc)
+  const mdDlg = $("meas_dialog");
+  $("btn_md_close").onclick = () => closeDialog(mdDlg);
+  $("btn_md_cancel").onclick = () => closeDialog(mdDlg);
+  $("md_form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    setErr("md_err", "");
+    if (!editingMeasCtx) return;
+    const run = state.runs.find((r) => r.run_uuid === editingMeasCtx.runUuid);
+    const m = run && run.measurements ? run.measurements.find((x) => x.measurement_uuid === editingMeasCtx.measUuid) : null;
+    if (!run || !m) {
+      closeDialog(mdDlg);
+      return;
+    }
+    const rawProbes = ($("md_probes").value || "").replace(/,/g, " ").trim();
+    const vals = rawProbes.split(/[\s;]+/).filter(Boolean).map(Number);
+    if (!vals.length || vals.some((v) => !(Number.isFinite(v) && v > 0 && v <= 300))) {
+      setErr("md_err", "Укажите корректные пробы влажности от 0.1 до 300% (через запятую или пробел).");
+      return;
+    }
+    const elapsedH = Number($("md_elapsed").value);
+    if (!(Number.isFinite(elapsedH) && elapsedH >= 0 && elapsedH <= 50000)) {
+      setErr("md_err", "Время от старта должно быть числом от 0 до 50000 ч.");
+      return;
+    }
+    const method = $("md_method").value || "pin";
+    const summary = summarizeProbes(vals, null, { method });
+    m.method = method;
+    m.probes = vals;
+    m.elapsed_h = elapsedH;
+    m.measured_mc_pct = summary.mean_mc_pct;
+    m.min_mc_pct = summary.min_mc_pct;
+    m.max_mc_pct = summary.max_mc_pct;
+    m.spread_mc_pct = summary.spread_mc_pct;
+    m.outliers = summary.outliers;
+    m.pin_above_fsp_warning = summary.pin_above_fsp_warning;
+    m.note = ($("md_note").value || "").trim();
+    run.updated_at = new Date().toISOString();
+    await putItem("runs", run);
+    state.runs = await getAllStore("runs");
+    renderJournal();
+    closeDialog(mdDlg);
+    showToast("Замер исправлен");
+  });
+  const renderLastBackupMeta = () => {
+    const el = $("set_last_backup");
+    if (!el) return;
+    const iso = readPref("last_backup_iso", "");
+    if (!iso) {
+      el.textContent = "Последний бэкап JSON: ещё не сохранялся";
+      return;
+    }
+    const dt = new Date(iso);
+    const label = Number.isFinite(dt.getTime())
+      ? dt.toLocaleString("ru-RU", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      : iso.slice(0, 16).replace("T", " ");
+    el.textContent = `Последний бэкап JSON: ${label}`;
+  };
+  renderLastBackupMeta();
+
+  async function exportBackupJson() {
     const dump = await exportUserDatabase({
       core_version: CORE_VERSION,
       pack_id: state.basePack.pack_id,
       pack_sha256: state.packSha256,
     });
-    const d = new Date().toISOString().slice(0, 10);
-    downloadText(`woodcalc_backup_${d}.json`, JSON.stringify(dump, null, 2), "application/json");
+    const nowIso = new Date().toISOString();
+    const d = nowIso.slice(0, 10);
+    downloadText(`xylokiln_backup_${d}.json`, JSON.stringify(dump, null, 2), "application/json");
+    writePref("last_backup_iso", nowIso);
+    renderLastBackupMeta();
     showToast("Резервная копия сохранена");
-  };
+  }
+  window.__wcExportBackup = exportBackupJson;
+
+  $("btn_export_db").onclick = () => exportBackupJson();
   $("inp_import_db").onchange = async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
@@ -1328,6 +2075,12 @@ async function init() {
       renderJournal();
       calcCycle();
       showToast(`Импорт (слияние): партий ${res.mergedRuns}, камер ${res.mergedProfiles}, режимов ${res.mergedSchedules}`);
+      if (res.kConflicts && res.kConflicts.length) {
+        const lines = res.kConflicts.map(
+          (c) => `• ${c.name}: локальный k=${c.local_k.toFixed(3)} (сохранён) vs из файла k=${c.incoming_k.toFixed(3)}`
+        );
+        window.alert("Обнаружены отличия калибровки k_кам при импорте (локальные значения сохранены):\n" + lines.join("\n"));
+      }
     } catch (e) {
       showToast("Ошибка импорта: " + e.message);
     } finally {
@@ -1336,12 +2089,14 @@ async function init() {
   };
   $("btn_copy_diag").onclick = async () => {
     const diag = {
-      app: "WoodCalc",
+      app: "Xylokiln",
       core_version: CORE_VERSION,
       db_schema_version: DB_SCHEMA_VERSION,
       pack_id: state.basePack.pack_id,
       pack_version: state.basePack.pack_version,
       pack_sha256: state.packSha256,
+      pack_sha256_status: state.packSha256Status || "unknown",
+      secure_context: Boolean(globalThis.isSecureContext),
       viewport: `${window.innerWidth}x${window.innerHeight}`,
       online: navigator.onLine,
       runs_count: state.runs.length,
@@ -1359,25 +2114,18 @@ async function init() {
     }
   };
 
-  // Скрытая карточка (7 кликов по версии)
-  bindEasterTrigger($("sb_ver_trigger"));
-  bindEasterTrigger($("settings_ver_pill"));
-  $("btn_close_easter").onclick = () => $("easter_modal").classList.remove("open");
-  $("easter_modal").onclick = (ev) => { if (ev.target === $("easter_modal")) $("easter_modal").classList.remove("open"); };
-  $("btn_next_quote").onclick = () => {
-    state.quoteIdx = (state.quoteIdx + 1) % EASTER_QUOTES.length;
-    showEasterCard();
-  };
-
-  // Индикатор сети
+  // Тихий индикатор сети (ISA-101): в онлайне скрыт, в офлайне янтарный бейдж
   const updOnline = () => {
     const p = $("offline_pill");
     if (!p) return;
-    const fullTxt = navigator.onLine ? "Работает локально · сеть: есть" : "Работает локально · сеть: нет";
-    const shortTxt = navigator.onLine ? "Лок. · онлайн" : "Лок. · офлайн";
-    p.innerHTML = `<span class="pill-full">${fullTxt}</span><span class="pill-short">${shortTxt}</span>`;
-    p.title = fullTxt;
-    p.className = navigator.onLine ? "pill ok" : "pill warn";
+    if (navigator.onLine) {
+      p.hidden = true;
+    } else {
+      p.hidden = false;
+      p.textContent = "Офлайн";
+      p.title = "Нет сети — приложение работает локально";
+      p.className = "pill warn";
+    }
   };
   window.addEventListener("online", updOnline);
   window.addEventListener("offline", updOnline);
@@ -1396,5 +2144,7 @@ async function init() {
 
 init().catch((err) => {
   state.lastError = err && err.message ? err.message : String(err);
+  if ($("sb_pack_hash")) $("sb_pack_hash").textContent = "Ошибка загрузки пакета";
+  if ($("set_pack_meta")) $("set_pack_meta").textContent = "Ошибка запуска: " + state.lastError;
   setErr("cy_err", "Ошибка запуска: " + state.lastError);
 });

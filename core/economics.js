@@ -5,7 +5,6 @@ export const FUEL_PRESETS = {
     unit: "нас. м³",
     lhv_j_per_unit: 2.85e9,
     default_boiler_efficiency: 0.78,
-    default_price_per_unit: 600.0,
   },
   chips_dry: {
     code: "chips_dry",
@@ -13,7 +12,6 @@ export const FUEL_PRESETS = {
     unit: "нас. м³",
     lhv_j_per_unit: 3.10e9,
     default_boiler_efficiency: 0.80,
-    default_price_per_unit: 900.0,
   },
   pellets: {
     code: "pellets",
@@ -21,7 +19,6 @@ export const FUEL_PRESETS = {
     unit: "кг",
     lhv_j_per_unit: 17.5e6,
     default_boiler_efficiency: 0.86,
-    default_price_per_unit: 12.0,
   },
   firewood: {
     code: "firewood",
@@ -29,7 +26,6 @@ export const FUEL_PRESETS = {
     unit: "скл. м³",
     lhv_j_per_unit: 6.08e9,
     default_boiler_efficiency: 0.75,
-    default_price_per_unit: 2200.0,
   },
   natural_gas: {
     code: "natural_gas",
@@ -37,7 +33,6 @@ export const FUEL_PRESETS = {
     unit: "м³",
     lhv_j_per_unit: 33.5e6,
     default_boiler_efficiency: 0.92,
-    default_price_per_unit: 8.0,
   },
   electricity: {
     code: "electricity",
@@ -45,7 +40,6 @@ export const FUEL_PRESETS = {
     unit: "кВт·ч",
     lhv_j_per_unit: 3.6e6,
     default_boiler_efficiency: 0.98,
-    default_price_per_unit: 7.5,
   },
   diesel: {
     code: "diesel",
@@ -53,7 +47,6 @@ export const FUEL_PRESETS = {
     unit: "л",
     lhv_j_per_unit: 35.8e6,
     default_boiler_efficiency: 0.90,
-    default_price_per_unit: 65.0,
   },
 };
 

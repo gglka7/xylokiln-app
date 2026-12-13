@@ -1,4 +1,5 @@
-const CACHE_NAME = "woodcalc-app-v1.0.0-beta.8";
+// rev: rc.3-xylokiln
+const CACHE_NAME = "xylokiln-app-v1.0.0-rc.3";
 const ASSETS = [
   "./",
   "./index.html",
@@ -6,6 +7,10 @@ const ASSETS = [
   "./app.js",
   "./db.js",
   "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./icon-512-maskable.png",
+  "./apple-touch-icon.png",
   "./manifest.webmanifest",
   "./core/index.js",
   "./core/psychrometrics.js",
@@ -20,9 +25,16 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await Promise.all(
+      ASSETS.map(async (url) => {
+        const resp = await fetch(new Request(url, { cache: "reload" }));
+        if (!resp.ok) throw new Error(`Precache failed: ${url} (${resp.status})`);
+        await cache.put(url, resp);
+      })
+    );
+  })());
 });
 
 self.addEventListener("activate", (event) => {

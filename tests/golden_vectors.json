@@ -1,0 +1,589 @@
+{
+  "schema_version": "2.0",
+  "psychrometrics": [
+    {
+      "input": {
+        "name": "normal_60_50",
+        "td_c": 60.0,
+        "tw_c": 50.0,
+        "pressure_pa": 101325.0
+      },
+      "expected": {
+        "dry_bulb_k": 333.15,
+        "wet_bulb_k": 323.15,
+        "pressure_pa": 101325.0,
+        "rh_ratio": 0.5884737084841137,
+        "vapor_pressure_pa": 11738.510167036353,
+        "sat_vapor_pressure_pa": 19947.382521598654,
+        "humidity_ratio_kg_kg": 0.08149340061709956,
+        "enthalpy_j_kg": 273269.6584522343,
+        "dew_point_k": 322.12634127323565,
+        "psat_td_pa": 19947.382521598654
+      }
+    },
+    {
+      "input": {
+        "name": "high_80_70",
+        "td_c": 80.0,
+        "tw_c": 70.0,
+        "pressure_pa": 101325.0
+      },
+      "expected": {
+        "dry_bulb_k": 353.15,
+        "wet_bulb_k": 343.15,
+        "pressure_pa": 101325.0,
+        "rh_ratio": 0.6473597863740336,
+        "vapor_pressure_pa": 30695.07197400112,
+        "sat_vapor_pressure_pa": 47415.78426724521,
+        "humidity_ratio_kg_kg": 0.27029117928370044,
+        "enthalpy_j_kg": 796697.5668659495,
+        "dew_point_k": 342.7715749235855,
+        "psat_td_pa": 47415.78426724521
+      }
+    },
+    {
+      "input": {
+        "name": "superheated_110_90",
+        "td_c": 110.0,
+        "tw_c": 90.0,
+        "pressure_pa": 101325.0
+      },
+      "expected": {
+        "dry_bulb_k": 383.15,
+        "wet_bulb_k": 363.15,
+        "pressure_pa": 101325.0,
+        "rh_ratio": 0.48611394361618077,
+        "vapor_pressure_pa": 69697.72327508406,
+        "sat_vapor_pressure_pa": 143377.33815369642,
+        "humidity_ratio_kg_kg": 1.3705938351680003,
+        "enthalpy_j_kg": 3818938.6804305413,
+        "dew_point_k": 362.96753018426784,
+        "psat_td_pa": 143377.33815369642
+      }
+    },
+    {
+      "input": {
+        "name": "exact_boiling_100_85",
+        "td_c": 100.0,
+        "tw_c": 85.0,
+        "pressure_pa": 101325.0
+      },
+      "expected": {
+        "dry_bulb_k": 373.15,
+        "wet_bulb_k": 358.15,
+        "pressure_pa": 101325.0,
+        "rh_ratio": 0.5656936737611304,
+        "vapor_pressure_pa": 57371.517508347206,
+        "sat_vapor_pressure_pa": 101417.99381792783,
+        "humidity_ratio_kg_kg": 0.8118111793190759,
+        "enthalpy_j_kg": 2281936.6388303568,
+        "dew_point_k": 357.9303076905694,
+        "psat_td_pa": 101417.99381792783
+      }
+    },
+    {
+      "input": {
+        "name": "superheated_vt_130_100",
+        "td_c": 130.0,
+        "tw_c": 100.0,
+        "pressure_pa": 101325.0
+      },
+      "expected": {
+        "dry_bulb_k": 403.15,
+        "wet_bulb_k": 373.15,
+        "pressure_pa": 101325.0,
+        "rh_ratio": 0.37489532594541025,
+        "vapor_pressure_pa": 101325.0,
+        "sat_vapor_pressure_pa": 270275.44220371067,
+        "humidity_ratio_kg_kg": 621.323055,
+        "enthalpy_j_kg": 1704295655.2540002,
+        "dew_point_k": 373.15,
+        "psat_td_pa": 270275.44220371067
+      }
+    }
+  ],
+  "emc": [
+    {
+      "input": {
+        "name": "ambient_20c_65rh",
+        "t_c": 20.0,
+        "rh": 0.65,
+        "wood_mc": 0.12
+      },
+      "expected": {
+        "emc_ratio": 0.1199626721970828,
+        "gradient": 1.0003111618158678
+      }
+    },
+    {
+      "input": {
+        "name": "kiln_70c_50rh",
+        "t_c": 70.0,
+        "rh": 0.5,
+        "wood_mc": 0.25
+      },
+      "expected": {
+        "emc_ratio": 0.07145792522287682,
+        "gradient": 3.4985622549248605
+      }
+    },
+    {
+      "input": {
+        "name": "kiln_90c_30rh",
+        "t_c": 90.0,
+        "rh": 0.3,
+        "wood_mc": 0.1
+      },
+      "expected": {
+        "emc_ratio": 0.03698914272201386,
+        "gradient": 2.7034960164266155
+      }
+    },
+    {
+      "input": {
+        "name": "boundary_fsp_30",
+        "t_c": 65.0,
+        "rh": 0.6,
+        "wood_mc": 0.3
+      },
+      "expected": {
+        "emc_ratio": 0.088559631770473,
+        "gradient": 3.387547960650217
+      }
+    },
+    {
+      "input": {
+        "name": "boundary_step_20",
+        "t_c": 75.0,
+        "rh": 0.4,
+        "wood_mc": 0.2
+      },
+      "expected": {
+        "emc_ratio": 0.056345240776942196,
+        "gradient": 3.549545573720305
+      }
+    }
+  ],
+  "kiln_batch": {
+    "input": {
+      "species": "pine",
+      "volume_m3": 30.0,
+      "thickness_m": 0.05,
+      "mc_start_ratio": 0.45,
+      "mc_end_ratio": 0.12,
+      "init_temp_k": 283.15,
+      "kiln_temp_k": 338.15,
+      "air_velocity_m_s": 2.0,
+      "kiln_efficiency": 0.5
+    },
+    "expected": {
+      "dry_wood_mass_kg": 12300.0,
+      "water_to_evaporate_kg": 4059.0,
+      "heat_wood_j": 1048575000.0,
+      "heat_water_j": 1274323050.0,
+      "heat_evaporation_j": 9528908400.0,
+      "heat_sorption_j": 176164753.08283246,
+      "theoretical_heat_j": 12027971203.082832,
+      "total_heat_j": 24055942406.165665,
+      "estimated_duration_s": 396657.58533784054,
+      "average_power_w": 60646.62140691644
+    }
+  },
+  "staged_batch_usda": [
+    {
+      "name": "pine_50_summer_usda",
+      "input": {
+        "species": "pine",
+        "volume_m3": 30.0,
+        "thickness_m": 0.05,
+        "mc_start_ratio": 0.45,
+        "mc_end_ratio": 0.12,
+        "init_temp_k": 293.15,
+        "kiln_efficiency": 0.5,
+        "jurisdiction": "US",
+        "include_conditioning": true,
+        "ambient_temp_k": 293.15,
+        "ambient_rh_ratio": 0.65
+      },
+      "expected": {
+        "schedule_code": "T12-C5S",
+        "dry_wood_mass_kg": 12300.0,
+        "water_to_evaporate_kg": 4059.000000000001,
+        "warmup_duration_h": 6.0,
+        "drying_duration_h": 96.39387223180562,
+        "conditioning_duration_h": 7.71150977854445,
+        "total_duration_h": 110.10538201035007,
+        "total_heat_j": 17271594950.719894,
+        "total_heat_kwh": 4797.66526408886,
+        "specific_kwh_per_kg_water": 1.1819820803372403,
+        "peak_power_w": 119240.16976876579,
+        "heat_ice_melt_j": 0.0,
+        "heat_ventilation_j": 1983404490.5128617,
+        "heat_enclosure_j": 2648643991.307363,
+        "heat_humidification_j": 521491062.1168319,
+        "fan_energy_kwh": 0.0,
+        "effective_efficiency": 0.7016176236970948,
+        "defect_risk_level": "low",
+        "boiler_limited_steps": 0,
+        "stages_count": 9
+      }
+    },
+    {
+      "name": "pine_50_winter_frozen_vfd",
+      "input": {
+        "species": "pine",
+        "volume_m3": 30.0,
+        "thickness_m": 0.05,
+        "mc_start_ratio": 0.55,
+        "mc_end_ratio": 0.1,
+        "init_temp_k": 258.15,
+        "kiln_efficiency": 0.5,
+        "jurisdiction": "US",
+        "include_conditioning": true,
+        "ambient_temp_k": 258.15,
+        "ambient_rh_ratio": 0.8,
+        "kiln_profile": {
+          "vendor": "Generic",
+          "model_code": "K30-VFD",
+          "name": "Камера 30м³ ПЧ",
+          "chamber_volume_m3": 30.0,
+          "max_temp_k": 358.15,
+          "air_velocity_m_s": 2.5,
+          "boiler_power_w": 150000.0,
+          "fan_power_w": 9000.0,
+          "has_vfd": true,
+          "vfd_low_mc_factor": 0.7,
+          "humidification": "spray",
+          "enclosure_u_w_m2_k": 0.75,
+          "calibration_k": 0.92
+        }
+      },
+      "expected": {
+        "schedule_code": "T12-C5S",
+        "dry_wood_mass_kg": 12300.0,
+        "water_to_evaporate_kg": 5535.000000000001,
+        "warmup_duration_h": 11.833549869897034,
+        "drying_duration_h": 131.260716509588,
+        "conditioning_duration_h": 10.50085732076704,
+        "total_duration_h": 153.5951237002521,
+        "total_heat_j": 29613190435.13087,
+        "total_heat_kwh": 8225.886231980798,
+        "specific_kwh_per_kg_water": 1.4861583074942721,
+        "peak_power_w": 149999.99999999997,
+        "heat_ice_melt_j": 1027050000.0000004,
+        "heat_ventilation_j": 3945687511.8527026,
+        "heat_enclosure_j": 5915728535.937429,
+        "heat_humidification_j": 1358802356.0364423,
+        "fan_energy_kwh": 804.1347835984211,
+        "effective_efficiency": 0.6211074106180825,
+        "defect_risk_level": "medium",
+        "boiler_limited_steps": 0,
+        "stages_count": 9
+      }
+    },
+    {
+      "name": "pine_50_winter_frozen_no_vfd",
+      "input": {
+        "species": "pine",
+        "volume_m3": 30.0,
+        "thickness_m": 0.05,
+        "mc_start_ratio": 0.55,
+        "mc_end_ratio": 0.1,
+        "init_temp_k": 258.15,
+        "kiln_efficiency": 0.5,
+        "jurisdiction": "US",
+        "include_conditioning": true,
+        "ambient_temp_k": 258.15,
+        "ambient_rh_ratio": 0.8,
+        "kiln_profile": {
+          "vendor": "Generic",
+          "model_code": "K30-NOVFD",
+          "name": "Камера 30м³ ПЧ",
+          "chamber_volume_m3": 30.0,
+          "max_temp_k": 358.15,
+          "air_velocity_m_s": 2.5,
+          "boiler_power_w": 150000.0,
+          "fan_power_w": 9000.0,
+          "has_vfd": false,
+          "vfd_low_mc_factor": 0.7,
+          "humidification": "spray",
+          "enclosure_u_w_m2_k": 0.75,
+          "calibration_k": 0.92
+        }
+      },
+      "expected": {
+        "schedule_code": "T12-C5S",
+        "dry_wood_mass_kg": 12300.0,
+        "water_to_evaporate_kg": 5535.000000000001,
+        "warmup_duration_h": 11.833549869897034,
+        "drying_duration_h": 123.81434401227318,
+        "conditioning_duration_h": 9.905147520981856,
+        "total_duration_h": 145.5530414031521,
+        "total_heat_j": 29295135837.849087,
+        "total_heat_kwh": 8137.537732735857,
+        "specific_kwh_per_kg_water": 1.4701965190128015,
+        "peak_power_w": 149999.99999999997,
+        "heat_ice_melt_j": 1027050000.0000004,
+        "heat_ventilation_j": 3945687511.8527026,
+        "heat_enclosure_j": 5616292401.91518,
+        "heat_humidification_j": 1340183892.776904,
+        "fan_energy_kwh": 1309.9773726283688,
+        "effective_efficiency": 0.6278507166893121,
+        "defect_risk_level": "medium",
+        "boiler_limited_steps": 0,
+        "stages_count": 9
+      }
+    },
+    {
+      "name": "oak_50_humid_heat_vent_guard",
+      "input": {
+        "species": "oak",
+        "volume_m3": 25.0,
+        "thickness_m": 0.05,
+        "mc_start_ratio": 0.45,
+        "mc_end_ratio": 0.1,
+        "init_temp_k": 298.15,
+        "kiln_efficiency": 0.5,
+        "jurisdiction": "US",
+        "include_conditioning": true,
+        "ambient_temp_k": 308.15,
+        "ambient_rh_ratio": 0.9
+      },
+      "expected": {
+        "schedule_code": "T3-C1",
+        "dry_wood_mass_kg": 14500.0,
+        "water_to_evaporate_kg": 5075.000000000001,
+        "warmup_duration_h": 6.0,
+        "drying_duration_h": 490.31406417546395,
+        "conditioning_duration_h": 39.225125134037114,
+        "total_duration_h": 535.539189309501,
+        "total_heat_j": 37113830441.19511,
+        "total_heat_kwh": 10309.397344776418,
+        "specific_kwh_per_kg_water": 2.031408343798309,
+        "peak_power_w": 64387.62092304823,
+        "heat_ice_melt_j": 0.0,
+        "heat_ventilation_j": 18203491814.623627,
+        "heat_enclosure_j": 3560413933.9908743,
+        "heat_humidification_j": 1109150417.758477,
+        "fan_energy_kwh": 0.0,
+        "effective_efficiency": 0.38370532239688626,
+        "defect_risk_level": "medium",
+        "boiler_limited_steps": 0,
+        "stages_count": 9
+      }
+    },
+    {
+      "name": "birch_25_no_cond_vfd",
+      "input": {
+        "species": "birch",
+        "volume_m3": 20.0,
+        "thickness_m": 0.025,
+        "mc_start_ratio": 0.5,
+        "mc_end_ratio": 0.08,
+        "init_temp_k": 288.15,
+        "kiln_efficiency": 0.5,
+        "jurisdiction": "US",
+        "include_conditioning": false,
+        "ambient_temp_k": 288.15,
+        "ambient_rh_ratio": 0.7,
+        "kiln_profile": {
+          "vendor": "Generic",
+          "model_code": "K30-VFD",
+          "name": "Камера 30м³ ПЧ",
+          "chamber_volume_m3": 30.0,
+          "max_temp_k": 358.15,
+          "air_velocity_m_s": 2.5,
+          "boiler_power_w": 150000.0,
+          "fan_power_w": 9000.0,
+          "has_vfd": true,
+          "vfd_low_mc_factor": 0.7,
+          "humidification": "spray",
+          "enclosure_u_w_m2_k": 0.75,
+          "calibration_k": 0.92
+        }
+      },
+      "expected": {
+        "schedule_code": "T10-C4",
+        "dry_wood_mass_kg": 10400.0,
+        "water_to_evaporate_kg": 4368.0,
+        "warmup_duration_h": 4.075129809707537,
+        "drying_duration_h": 63.632771545375675,
+        "conditioning_duration_h": 0.0,
+        "total_duration_h": 67.70790135508321,
+        "total_heat_j": 17884019384.35015,
+        "total_heat_kwh": 4967.783162319486,
+        "specific_kwh_per_kg_water": 1.1373129950365124,
+        "peak_power_w": 150000.0,
+        "heat_ice_melt_j": 0.0,
+        "heat_ventilation_j": 3559781855.623891,
+        "heat_enclosure_j": 1282441864.881863,
+        "heat_humidification_j": 263694194.99999997,
+        "fan_energy_kwh": 370.5167616954301,
+        "effective_efficiency": 0.7144983012054992,
+        "defect_risk_level": "low",
+        "boiler_limited_steps": 0,
+        "stages_count": 8
+      }
+    },
+    {
+      "name": "beech_50_boiler_limited_no_hum",
+      "input": {
+        "species": "beech",
+        "volume_m3": 30.0,
+        "thickness_m": 0.05,
+        "mc_start_ratio": 0.4,
+        "mc_end_ratio": 0.1,
+        "init_temp_k": 283.15,
+        "kiln_efficiency": 0.5,
+        "jurisdiction": "US",
+        "include_conditioning": true,
+        "ambient_temp_k": 278.15,
+        "ambient_rh_ratio": 0.75,
+        "kiln_profile": {
+          "vendor": "Generic",
+          "model_code": "K30-SMALL",
+          "name": "Камера слабый котёл",
+          "chamber_volume_m3": 30.0,
+          "max_temp_k": 343.15,
+          "air_velocity_m_s": 2.0,
+          "boiler_power_w": 25000.0,
+          "fan_power_w": 6000.0,
+          "has_vfd": false,
+          "vfd_low_mc_factor": 0.7,
+          "humidification": "none",
+          "enclosure_u_w_m2_k": 0.9,
+          "calibration_k": 1.0
+        }
+      },
+      "expected": {
+        "schedule_code": "T5-C1",
+        "dry_wood_mass_kg": 16800.0,
+        "water_to_evaporate_kg": 5040.0,
+        "warmup_duration_h": 30.045544646615497,
+        "drying_duration_h": 321.2584960136206,
+        "conditioning_duration_h": 25.700679681089646,
+        "total_duration_h": 377.00472034132565,
+        "total_heat_j": 32219295817.362965,
+        "total_heat_kwh": 8949.804393711935,
+        "specific_kwh_per_kg_water": 1.7757548400222092,
+        "peak_power_w": 25000.000000000004,
+        "heat_ice_melt_j": 0.0,
+        "heat_ventilation_j": 7326548614.08809,
+        "heat_enclosure_j": 9655725580.556807,
+        "heat_humidification_j": 0.0,
+        "fan_energy_kwh": 2262.028322047954,
+        "effective_efficiency": 0.4729160348224259,
+        "defect_risk_level": "medium",
+        "boiler_limited_steps": 5,
+        "stages_count": 8
+      }
+    }
+  ],
+  "shrinkage": {
+    "input": {
+      "species": "pine",
+      "thickness_mm": 50.0,
+      "width_mm": 150.0,
+      "length_m": 6.0,
+      "mc_green_pct": 60.0,
+      "mc_target_pct": 12.0,
+      "cut_type": "mixed",
+      "mode": "allowance_for_target",
+      "volume_m3": 30.0
+    },
+    "expected": {
+      "mode": "allowance_for_target",
+      "species": "pine",
+      "species_label": "Сосна",
+      "cut_type": "mixed",
+      "fsp_pct": 30.0,
+      "mc_green_pct": 60.0,
+      "mc_target_pct": 12.0,
+      "green_thickness_mm": 51.96424859696529,
+      "green_width_mm": 155.89274579089587,
+      "green_length_m": 6.010819475055099,
+      "dry_thickness_mm": 50.0,
+      "dry_width_mm": 150.0,
+      "dry_length_m": 6.0,
+      "delta_thickness_mm": 1.964248596965291,
+      "delta_width_mm": 5.892745790895873,
+      "delta_length_mm": 10.819475055098948,
+      "shrinkage_thickness_pct": 3.7800000000000056,
+      "shrinkage_width_pct": 3.7800000000000056,
+      "volumetric_shrinkage_pct": 7.583765191200009,
+      "volume_green_m3": 32.461828878948616,
+      "volume_dry_m3": 30.0,
+      "volume_loss_m3": 2.461828878948616,
+      "size_at_20pct_thickness_mm": 50.87299937642902,
+      "size_at_20pct_width_mm": 152.61899812928706
+    }
+  },
+  "shrinkage_green_to_dry": {
+    "input": {
+      "species": "pine",
+      "thickness_mm": 50.0,
+      "width_mm": 150.0,
+      "length_m": 6.0,
+      "mc_green_pct": 60.0,
+      "mc_target_pct": 12.0,
+      "cut_type": "mixed",
+      "mode": "green_to_dry",
+      "volume_m3": 30.0
+    },
+    "expected": {
+      "mode": "green_to_dry",
+      "species": "pine",
+      "species_label": "Сосна",
+      "cut_type": "mixed",
+      "fsp_pct": 30.0,
+      "mc_green_pct": 60.0,
+      "mc_target_pct": 12.0,
+      "green_thickness_mm": 50.0,
+      "green_width_mm": 150.0,
+      "green_length_m": 6.0,
+      "dry_thickness_mm": 48.11,
+      "dry_width_mm": 144.32999999999998,
+      "dry_length_m": 5.9892,
+      "delta_thickness_mm": 1.8900000000000006,
+      "delta_width_mm": 5.670000000000016,
+      "delta_length_mm": 10.799999999999699,
+      "shrinkage_thickness_pct": 3.7800000000000016,
+      "shrinkage_width_pct": 3.7800000000000105,
+      "volumetric_shrinkage_pct": 7.583765191200009,
+      "volume_green_m3": 30.0,
+      "volume_dry_m3": 27.724870442639997,
+      "volume_loss_m3": 2.275129557360003,
+      "size_at_20pct_thickness_mm": 48.949999999999996,
+      "size_at_20pct_width_mm": 146.85
+    }
+  },
+  "economics": {
+    "input": {
+      "total_heat_j": 43200000000.0,
+      "volume_m3": 30.0,
+      "duration_s": 345600.0,
+      "fuel_type": "chips_wet",
+      "fuel_price_per_unit": 45.0,
+      "boiler_efficiency": 0.78,
+      "fan_power_w": 6000.0,
+      "electricity_price_per_kwh": 0.32,
+      "water_evaporated_kg": 4000.0
+    },
+    "expected": {
+      "fuel_type": "chips_wet",
+      "fuel_label": "Щепа/опилки W≈40%",
+      "fuel_unit": "нас. м³",
+      "boiler_efficiency": 0.78,
+      "lhv_kwh_per_unit": 791.6666666666666,
+      "chamber_heat_j": 43200000000.0,
+      "fuel_energy_j": 55384615384.61538,
+      "fuel_amount": 19.4331983805668,
+      "fuel_cost": 874.493927125506,
+      "fan_energy_kwh": 576.0,
+      "fan_cost": 184.32,
+      "total_cost": 1058.813927125506,
+      "cost_per_m3": 35.2937975708502,
+      "cost_per_kg_water": 0.26470348178137654
+    }
+  }
+}
