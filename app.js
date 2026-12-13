@@ -1298,7 +1298,58 @@ function renderProfilesSettings() {
   });
 }
 
+function isNativeApp() {
+  return Boolean(
+    window.__TAURI_INTERNALS__ ||
+    window.__TAURI__ ||
+    (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform())
+  );
+}
+
 function downloadText(filename, text, mime) {
+  const tauriInvoke =
+    (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) ||
+    (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
+  if (typeof tauriInvoke === "function") {
+    tauriInvoke("save_text_file", { filename, content: text }).catch((err) => {
+      console.error("Native save error:", err);
+      if (typeof showToast === "function") showToast(`Ошибка сохранения: ${err}`, true);
+    });
+    return;
+  }
+
+  const cap = window.Capacitor;
+  if (
+    cap &&
+    typeof cap.isNativePlatform === "function" &&
+    cap.isNativePlatform() &&
+    cap.Plugins &&
+    cap.Plugins.Filesystem &&
+    cap.Plugins.Share
+  ) {
+    (async () => {
+      try {
+        const safeName = String(filename || "xylokiln_export.txt").replace(/[^a-zA-Z0-9._-]+/g, "_");
+        const written = await cap.Plugins.Filesystem.writeFile({
+          path: safeName,
+          data: text,
+          directory: "CACHE",
+          encoding: "utf8",
+        });
+        await cap.Plugins.Share.share({
+          title: safeName,
+          url: written.uri,
+          dialogTitle: `Сохранить или отправить ${safeName}`,
+        });
+      } catch (err) {
+        if (err && /cancel/i.test(String(err.message || err))) return;
+        console.error("Mobile export error:", err);
+        if (typeof showToast === "function") showToast(`Ошибка экспорта: ${err.message || err}`, true);
+      }
+    })();
+    return;
+  }
+
   const blob = new Blob([text], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1333,6 +1384,7 @@ function bindEasterTrigger(el) {
 }
 
 async function registerSw() {
+  if (isNativeApp()) return;
   if (!("serviceWorker" in navigator)) return;
   try {
     const hadController = Boolean(navigator.serviceWorker.controller);

@@ -1,4 +1,4 @@
-export const CORE_VERSION = "1.0.0-rc.4";
+export const CORE_VERSION = "1.0.0-rc.5";
 
 export * from "./psychrometrics.js";
 export * from "./emc.js";
