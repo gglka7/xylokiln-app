@@ -1401,8 +1401,8 @@ async function init() {
 
   // Загружаем read-only пакет USDA и проверяем реальный SHA-256 по сырым байтам
   const [packRes, sigRes] = await Promise.all([
-    fetch("./packs/woodcalc_usda_base_v1.json"),
-    fetch("./packs/woodcalc_usda_base_v1.sig.json"),
+    fetch("./packs/xylokiln_usda_base_v1.json"),
+    fetch("./packs/xylokiln_usda_base_v1.sig.json"),
   ]);
   if (!packRes.ok || !sigRes.ok) {
     throw new Error("Не удалось загрузить базовый пакет режимов USDA");

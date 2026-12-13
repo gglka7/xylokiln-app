@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "pack_id": "woodcalc_usda_base",
+  "pack_id": "xylokiln_usda_base",
   "pack_version": 1,
-  "file": "woodcalc_usda_base_v1.json",
+  "file": "xylokiln_usda_base_v1.json",
   "size_bytes": 77160,
-  "sha256": "d42c9c410ac75fa4cac211cee2c680286d3a7e161d9a1cf54da6fd8a7057316f",
+  "sha256": "61a0dcc01648ee6dbfac15c4bd17d11bcfad2d87074d3cb02f3c889adce60730",
   "min_app_version": "1.0.0",
   "valid_from": "2026-12-06",
   "alg": null,

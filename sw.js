@@ -1,5 +1,5 @@
-// rev: rc.3-xylokiln
-const CACHE_NAME = "xylokiln-app-v1.0.0-rc.3";
+// rev: rc.4-pack
+const CACHE_NAME = "xylokiln-app-v1.0.0-rc.4";
 const ASSETS = [
   "./",
   "./index.html",
@@ -20,8 +20,8 @@ const ASSETS = [
   "./core/scheduler.js",
   "./core/kiln_balance.js",
   "./core/pilot.js",
-  "./packs/woodcalc_usda_base_v1.json",
-  "./packs/woodcalc_usda_base_v1.sig.json"
+  "./packs/xylokiln_usda_base_v1.json",
+  "./packs/xylokiln_usda_base_v1.sig.json"
 ];
 
 self.addEventListener("install", (event) => {

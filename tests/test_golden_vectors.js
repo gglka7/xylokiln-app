@@ -23,7 +23,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const vectors = JSON.parse(fs.readFileSync(path.join(__dirname, "golden_vectors.json"), "utf8"));
 const usdaPack = JSON.parse(
-  fs.readFileSync(path.join(__dirname, "..", "packs", "woodcalc_usda_base_v1.json"), "utf8")
+  fs.readFileSync(path.join(__dirname, "..", "packs", "xylokiln_usda_base_v1.json"), "utf8")
 );
 
 function assertDictClose(actual, expected, ctx) {
