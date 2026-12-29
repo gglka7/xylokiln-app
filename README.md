@@ -4,12 +4,12 @@
 
 **Офлайн-инструмент для инженерных расчётов камерной сушки пиломатериалов и ведения пилотного журнала партий**
 
-[![Version](https://img.shields.io/badge/version-v1.0.0--rc.7-orange?style=flat-square)](https://github.com/gglka7/xylokiln/releases)
-[![Status](https://img.shields.io/badge/status-Pre--release%20%2F%20Pilot-yellow?style=flat-square)](https://github.com/gglka7/xylokiln/releases)
+[![Version](https://img.shields.io/badge/version-v1.0.0--rc.7-orange?style=flat-square)](https://github.com/gglka7/xylokiln-app/releases)
+[![Status](https://img.shields.io/badge/status-Pre--release%20%2F%20Pilot-yellow?style=flat-square)](https://github.com/gglka7/xylokiln-app/releases)
 [![PWA](https://img.shields.io/badge/PWA-Offline%20Ready-2ea44f?style=flat-square)](https://gglka7.github.io/xylokiln-app/)
-[![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-blue?style=flat-square)](https://github.com/gglka7/xylokiln/releases)
+[![Platforms](https://img.shields.io/badge/platforms-Web%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-blue?style=flat-square)](https://github.com/gglka7/xylokiln-app/releases)
 
-[Открыть веб-версию (PWA)](https://gglka7.github.io/xylokiln-app/) · [Скачать сборки (Releases)](https://github.com/gglka7/xylokiln/releases)
+[Открыть веб-версию (PWA)](https://gglka7.github.io/xylokiln-app/) · [Скачать сборки (Releases)](https://github.com/gglka7/xylokiln-app/releases)
 
 </div>
 
@@ -46,7 +46,7 @@
 
 ## Загрузка и установка
 
-Все готовые сборки и файл контрольных сумм `SHA256SUMS.txt` публикуются в разделе **[Releases основного репозитория `gglka7/xylokiln`](https://github.com/gglka7/xylokiln/releases)**.
+Все готовые сборки и файл контрольных сумм `SHA256SUMS.txt` публикуются в разделе **[Releases](https://github.com/gglka7/xylokiln-app/releases)**.
 
 | Платформа | Файл / способ | Особенности |
 | :--- | :--- | :--- |
@@ -94,7 +94,7 @@
 
 ## Для разработчиков
 
-Этот репозиторий (`gglka7/xylokiln-app`) является чистым публичным дистрибутивом веб-клиента (PWA) для GitHub Pages. Исходный код, Python-ядро, нативные обёртки и полный набор автотестов находятся в репозитории **[`gglka7/xylokiln`](https://github.com/gglka7/xylokiln)**.
+Этот репозиторий (`gglka7/xylokiln-app`) является публичным дистрибутивом веб-клиента (PWA) и витриной релизных сборок. Код написан на чистом ES-модульном JavaScript без тяжёлых фреймворков и бандлеров — всё запускается напрямую.
 
 ### Структура дистрибутива PWA
 
