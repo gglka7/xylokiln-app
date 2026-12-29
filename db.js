@@ -1,5 +1,6 @@
 import { cToK, psychrometricState } from "./core/psychrometrics.js";
 import { emcHailwoodHorrobin } from "./core/emc.js";
+import { SPECIES_LABELS } from "./core/shrinkage.js";
 
 export const DB_NAME = "woodcalc_local_db";
 export const DB_SCHEMA_VERSION = 2;
@@ -7,6 +8,7 @@ export const ALLOWED_BACKUP_APPS = new Set(["WoodCalc", "Xylokiln"]);
 
 const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 const MAX_K_HISTORY = 100;
+const ALLOWED_SPECIES_GROUPS = new Set(Object.keys(SPECIES_LABELS));
 const ALLOWED_SETTINGS_KEYS = new Set([
   "theme",
   "currency",
@@ -146,11 +148,19 @@ function isNewerOrEqual(incomingTs, existingTs) {
   return false;
 }
 
+function isStrictlyNewer(incomingTs, existingTs) {
+  const inc = parseUtcMs(incomingTs);
+  const ext = parseUtcMs(existingTs);
+  if (Number.isFinite(inc) && Number.isFinite(ext)) return inc > ext;
+  if (Number.isFinite(inc) && !Number.isFinite(ext)) return true;
+  return false;
+}
+
 const VALID_RUN_STATUSES = new Set(["active", "completed", "aborted"]);
 const VALID_METHODS = new Set(["pin", "oven", "controller"]);
 const BASE_DEFAULT_TS = "2026-01-01T00:00:00.000Z";
 
-function sanitizeSettings(rawSettings) {
+export function sanitizeSettings(rawSettings) {
   const out = {};
   if (!rawSettings || typeof rawSettings !== "object") return out;
   for (const [k, v] of Object.entries(rawSettings)) {
@@ -172,12 +182,28 @@ function sanitizeSettings(rawSettings) {
   return out;
 }
 
-function validateAndNormalizeSchedule(sc, nowIso) {
+export function validateAndNormalizeSchedule(sc, nowIso = new Date().toISOString()) {
   if (!sc || typeof sc !== "object" || typeof sc.schedule_uuid !== "string" || !sc.schedule_uuid.trim()) {
     throw new Error("Некорректная запись пользовательского режима в резервной копии");
   }
+  const code = typeof sc.code === "string" ? sc.code.trim() : "";
+  const name = typeof sc.name === "string" ? sc.name.trim() : "";
+  if (!code || !name) {
+    throw new Error(`Пользовательский режим ${sc.schedule_uuid} должен иметь код и название`);
+  }
+  if (typeof sc.species_group !== "string" || !ALLOWED_SPECIES_GROUPS.has(sc.species_group)) {
+    throw new Error(`Недопустимая порода в пользовательском режиме ${code}`);
+  }
+  const thMin = sc.thickness_min_m !== undefined ? Number(sc.thickness_min_m) : 0.010;
+  const thMax = sc.thickness_max_m !== undefined ? Number(sc.thickness_max_m) : 0.150;
+  if (
+    !(Number.isFinite(thMin) && thMin >= 0.005 && thMin <= 1.0) ||
+    !(Number.isFinite(thMax) && thMax >= thMin && thMax <= 1.0)
+  ) {
+    throw new Error(`Недопустимый диапазон толщин в режиме ${code}`);
+  }
   if (!Array.isArray(sc.steps) || sc.steps.length === 0) {
-    throw new Error(`Пользовательский режим ${sc.code || sc.schedule_uuid} не содержит ступеней`);
+    throw new Error(`Пользовательский режим ${code} не содержит ступеней`);
   }
   const normSteps = sc.steps.map((st, idx) => {
     const mcFrom = Number(st.mc_from_ratio);
@@ -192,7 +218,7 @@ function validateAndNormalizeSchedule(sc, nowIso) {
       !(Number.isFinite(twK) && twK >= 273.15 && twK <= tdK) ||
       !(Number.isFinite(vel) && vel >= 0.1 && vel <= 15.0)
     ) {
-      throw new Error(`Недопустимые параметры ступени ${idx + 1} в режиме ${sc.code || sc.schedule_uuid}`);
+      throw new Error(`Недопустимые параметры ступени ${idx + 1} в режиме ${code}`);
     }
     const ps = psychrometricState(tdK, twK);
     const emcRatio = emcHailwoodHorrobin(ps.dry_bulb_k, ps.rh_ratio);
@@ -209,6 +235,11 @@ function validateAndNormalizeSchedule(sc, nowIso) {
   });
   return {
     ...sc,
+    code,
+    name,
+    species_group: sc.species_group,
+    thickness_min_m: thMin,
+    thickness_max_m: thMax,
     updated_at: sc.updated_at || nowIso,
     steps: normSteps,
   };
@@ -238,6 +269,14 @@ export function migrateBackupV1ToV2(rawData) {
         if (!(Number.isFinite(actH) && actH > 0 && actH <= 50000)) {
           throw new Error(`Недопустимая фактическая длительность партии ${r.batch_code || r.run_uuid}`);
         }
+      } else if (status === "completed") {
+        throw new Error(`Завершённая партия ${r.batch_code || r.run_uuid} не содержит корректную фактическую длительность`);
+      }
+      if (r.actual_mc_end_pct !== undefined && r.actual_mc_end_pct !== null) {
+        const actMc = Number(r.actual_mc_end_pct);
+        if (!(Number.isFinite(actMc) && actMc > 0 && actMc <= 300)) {
+          throw new Error(`Недопустимая конечная влажность партии ${r.batch_code || r.run_uuid}`);
+        }
       }
       const measurements = Array.isArray(r.measurements)
         ? r.measurements.map((m) => {
@@ -249,12 +288,26 @@ export function migrateBackupV1ToV2(rawData) {
             if (!(Number.isFinite(elH) && elH >= 0 && elH <= 50000) || !(Number.isFinite(mcPct) && mcPct > 0 && mcPct <= 300)) {
               throw new Error(`Недопустимые значения замера в партии ${r.batch_code || r.run_uuid}`);
             }
+            let normProbes = m.probes;
+            if (m.probes !== undefined) {
+              if (!Array.isArray(m.probes) || m.probes.length === 0) {
+                throw new Error(`Некорректный список проб в замере партии ${r.batch_code || r.run_uuid}`);
+              }
+              normProbes = m.probes.map((pv) => {
+                const n = Number(pv);
+                if (!(Number.isFinite(n) && n > 0 && n <= 300)) {
+                  throw new Error(`Недопустимое значение пробы в замере партии ${r.batch_code || r.run_uuid}`);
+                }
+                return n;
+              });
+            }
             const method = VALID_METHODS.has(m.method) ? m.method : "pin";
             return {
               ...m,
               measurement_uuid: m.measurement_uuid ? String(m.measurement_uuid) : makeUuid(),
               elapsed_h: elH,
               measured_mc_pct: mcPct,
+              ...(normProbes !== undefined ? { probes: normProbes } : {}),
               method,
             };
           })
@@ -284,6 +337,18 @@ export function migrateBackupV1ToV2(rawData) {
       ) {
         throw new Error(`Недопустимые параметры профиля камеры ${p.name || p.profile_uuid}`);
       }
+      if (p.boiler_power_w !== undefined && p.boiler_power_w !== null) {
+        const bp = Number(p.boiler_power_w);
+        if (!(Number.isFinite(bp) && bp > 0 && bp <= 50000000)) {
+          throw new Error(`Недопустимая мощность котла профиля ${p.name || p.profile_uuid}`);
+        }
+      }
+      if (p.fan_power_w !== undefined && p.fan_power_w !== null) {
+        const fp = Number(p.fan_power_w);
+        if (!(Number.isFinite(fp) && fp >= 0 && fp <= 5000000)) {
+          throw new Error(`Недопустимая мощность вентиляторов профиля ${p.name || p.profile_uuid}`);
+        }
+      }
       profiles.push({
         ...p,
         calibration_k: kVal,
@@ -307,14 +372,19 @@ export function migrateBackupV1ToV2(rawData) {
 
 export function mergeMeasurements(localList, incomingList) {
   const byId = new Map();
-  const add = (list) => {
+  const add = (list, preferExistingOnTie) => {
     if (!Array.isArray(list)) return;
     for (let i = 0; i < list.length; i += 1) {
       const m = list[i];
       if (!m || typeof m !== "object") continue;
       const id = m.measurement_uuid || `${m.measured_at || ""}|${m.elapsed_h}|${m.measured_mc_pct}`;
       const prev = byId.get(id);
-      if (!prev || isNewerOrEqual(m.updated_at || m.measured_at, prev.updated_at || prev.measured_at)) {
+      const shouldReplace = !prev || (
+        preferExistingOnTie
+          ? isStrictlyNewer(m.updated_at || m.measured_at, prev.updated_at || prev.measured_at)
+          : isNewerOrEqual(m.updated_at || m.measured_at, prev.updated_at || prev.measured_at)
+      );
+      if (shouldReplace) {
         byId.set(id, {
           ...m,
           measurement_uuid: m.measurement_uuid || id,
@@ -323,8 +393,9 @@ export function mergeMeasurements(localList, incomingList) {
       }
     }
   };
-  add(localList);
-  add(incomingList);
+  add(localList, false);
+  // При равной метке времени сохраняем локальную запись (строго > для incoming)
+  add(incomingList, true);
   return Array.from(byId.values()).sort((a, b) => (Number(a.elapsed_h) || 0) - (Number(b.elapsed_h) || 0));
 }
 
@@ -349,18 +420,47 @@ export function mergeKHistory(localHist, incomingHist) {
 export function mergeRunRecord(prev, incoming) {
   if (!prev) return incoming;
   const measurements = mergeMeasurements(prev.measurements, incoming.measurements);
-  const incomingWins = isNewerOrEqual(incoming.updated_at, prev.updated_at);
-  const base = incomingWins ? { ...prev, ...incoming } : { ...incoming, ...prev };
-  // Защита: завершённая партия никогда не откатывается в active
-  if (prev.status === "completed" || incoming.status === "completed") {
+  const incNewer = isStrictlyNewer(incoming.updated_at, prev.updated_at);
+  const prevNewer = isStrictlyNewer(prev.updated_at, incoming.updated_at);
+
+  const prevValidCompleted =
+    prev.status === "completed" &&
+    Number.isFinite(Number(prev.actual_duration_h)) &&
+    Number(prev.actual_duration_h) > 0;
+  const incValidCompleted =
+    incoming.status === "completed" &&
+    Number.isFinite(Number(incoming.actual_duration_h)) &&
+    Number(incoming.actual_duration_h) > 0;
+
+  // Уважаем более свежий updated_at (включая переоткрытие партии); при равенстве — completed приоритетнее
+  let incomingWins;
+  if (incNewer) {
+    incomingWins = true;
+  } else if (prevNewer) {
+    incomingWins = false;
+  } else if (incValidCompleted && !prevValidCompleted) {
+    incomingWins = true;
+  } else {
+    incomingWins = false;
+  }
+
+  const winner = incomingWins ? incoming : prev;
+  const loser = incomingWins ? prev : incoming;
+  const base = { ...loser, ...winner, measurements };
+
+  if (winner.status === "completed" && Number.isFinite(Number(winner.actual_duration_h)) && Number(winner.actual_duration_h) > 0) {
     base.status = "completed";
-    if (prev.status === "completed" && incoming.status !== "completed") {
-      base.actual_duration_h = prev.actual_duration_h;
-      base.actual_mc_end_pct = prev.actual_mc_end_pct;
-      base.finished_at = prev.finished_at;
+    base.actual_duration_h = Number(winner.actual_duration_h);
+    base.actual_mc_end_pct = winner.actual_mc_end_pct !== undefined ? winner.actual_mc_end_pct : null;
+    base.finished_at = winner.finished_at !== undefined ? winner.finished_at : null;
+  } else {
+    base.status = winner.status === "completed" ? "active" : (winner.status || "active");
+    if (base.status !== "completed") {
+      base.actual_duration_h = null;
+      base.actual_mc_end_pct = null;
+      base.finished_at = null;
     }
   }
-  base.measurements = measurements;
   return base;
 }
 
@@ -553,18 +653,21 @@ export async function deleteItem(storeName, key) {
 
 export async function loadSettings() {
   const rows = await getAllStore("settings");
-  const out = { ...DEFAULT_SETTINGS };
+  const raw = {};
   for (let i = 0; i < rows.length; i += 1) {
     if (ALLOWED_SETTINGS_KEYS.has(rows[i].key)) {
-      out[rows[i].key] = rows[i].value;
+      raw[rows[i].key] = rows[i].value;
     }
   }
-  return out;
+  return { ...DEFAULT_SETTINGS, ...sanitizeSettings(raw) };
 }
 
 export async function saveSetting(key, value) {
-  if (!ALLOWED_SETTINGS_KEYS.has(key)) return;
-  await putItem("settings", { key, value });
+  if (!ALLOWED_SETTINGS_KEYS.has(key)) return false;
+  const clean = sanitizeSettings({ [key]: value });
+  if (!Object.prototype.hasOwnProperty.call(clean, key)) return false;
+  await putItem("settings", { key, value: clean[key] });
+  return true;
 }
 
 const LEGACY_PROFILE_NAMES = {
@@ -651,8 +754,14 @@ export async function exportUserDatabase(meta) {
   return payload;
 }
 
-export async function importUserDatabaseMerge(rawText) {
-  if (typeof rawText !== "string" || rawText.length > MAX_IMPORT_BYTES) {
+export async function validateBackupPayload(rawText) {
+  if (typeof rawText !== "string") {
+    throw new Error("Некорректный формат файла резервной копии");
+  }
+  const byteLen = typeof TextEncoder !== "undefined"
+    ? new TextEncoder().encode(rawText).length
+    : rawText.length * 2;
+  if (byteLen > MAX_IMPORT_BYTES) {
     throw new Error("Файл резервной копии слишком велик (лимит 10 МБ)");
   }
   const parsed = JSON.parse(rawText);
@@ -660,23 +769,37 @@ export async function importUserDatabaseMerge(rawText) {
     throw new Error("Файл не является резервной копией Xylokiln / WoodCalc");
   }
   const fileVer = Number(parsed.schema_version || 1);
-  if (!Number.isFinite(fileVer) || fileVer > DB_SCHEMA_VERSION) {
+  if (!Number.isFinite(fileVer) || fileVer < 1 || fileVer > DB_SCHEMA_VERSION) {
     throw new Error(`Версия схемы файла (${parsed.schema_version}) новее поддерживаемой (${DB_SCHEMA_VERSION})`);
   }
 
   // Проверка контрольной суммы СТРОГО ДО миграции v1 -> v2
   const rawCanonical = JSON.stringify(parsed.data);
-  if (parsed.checksum_sha256) {
+  if (fileVer >= 2) {
+    if (typeof parsed.checksum_fnv1a !== "string" || !/^[0-9a-f]{8}$/i.test(parsed.checksum_fnv1a)) {
+      throw new Error("В резервной копии схемы v2 отсутствует корректная контрольная сумма checksum_fnv1a");
+    }
+  }
+  if (parsed.checksum_sha256 !== undefined) {
+    if (typeof parsed.checksum_sha256 !== "string" || !/^[0-9a-f]{64}$/i.test(parsed.checksum_sha256)) {
+      throw new Error("Некорректный формат контрольной суммы SHA-256 в резервной копии");
+    }
     const actualSha = await sha256HexUtf8(rawCanonical);
-    if (actualSha && actualSha !== parsed.checksum_sha256) {
+    if (actualSha && actualSha !== parsed.checksum_sha256.toLowerCase()) {
       throw new Error("Контрольная сумма SHA-256 файла нарушена (данные повреждены или изменены вручную)");
     }
   }
-  if (parsed.checksum_fnv1a && parsed.checksum_fnv1a !== fnv1aHex(rawCanonical)) {
-    throw new Error("Контрольная сумма файла нарушена (данные повреждены или изменены вручную)");
+  if (parsed.checksum_fnv1a !== undefined) {
+    if (typeof parsed.checksum_fnv1a !== "string" || parsed.checksum_fnv1a.toLowerCase() !== fnv1aHex(rawCanonical)) {
+      throw new Error("Контрольная сумма файла нарушена (данные повреждены или изменены вручную)");
+    }
   }
 
-  const normalized = migrateBackupV1ToV2(parsed.data);
+  return migrateBackupV1ToV2(parsed.data);
+}
+
+export async function importUserDatabaseMerge(rawText) {
+  const normalized = await validateBackupPayload(rawText);
 
   // Фаза 2: единая мульти-store readwrite-транзакция с durability: "strict" и явным tx.abort() при сбое
   const db = await openLocalDb();

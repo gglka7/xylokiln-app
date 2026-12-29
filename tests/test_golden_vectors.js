@@ -15,7 +15,10 @@ import {
   emcHailwoodHorrobin,
   evaluateGradientStatus,
   evaluatePilotMetrics,
+  parseFallbackProbeList,
+  parseStrictDecimal,
   psychrometricState,
+  recomputeRunJumpWarnings,
   saturationVaporPressurePa,
   summarizeProbes,
 } from "../core/index.js";
@@ -156,5 +159,26 @@ assert.ok(Math.abs(met.mape_pct - 7.5) < 1e-9);
 // 9. Единый статус градиента
 assert.equal(evaluateGradientStatus(5.2, 0.25, { species: "pine", verified_schedule: true }).cls, "ok");
 assert.equal(evaluateGradientStatus(5.2, 0.25, { species: "oak", verified_schedule: true }).cls, "bad");
+
+// 10. Регрессии P0-03 / P1-05 (строгий парсер с запятой, elapsed_h = 0 на старте, пересчёт jump_warning)
+assert.deepEqual(parseStrictDecimal("28,6"), { ok: true, empty: false, value: 28.6 });
+assert.deepEqual(parseStrictDecimal("28.5"), { ok: true, empty: false, value: 28.5 });
+assert.deepEqual(parseStrictDecimal("0"), { ok: true, empty: false, value: 0 });
+assert.equal(parseStrictDecimal("").empty, true);
+assert.equal(parseStrictDecimal("28..5").ok, false);
+assert.equal(parseStrictDecimal("28%").ok, false);
+assert.equal(parseStrictDecimal("Infinity").ok, false);
+assert.deepEqual(parseFallbackProbeList("28,6; 29,1 27.8"), { ok: true, values: [28.6, 29.1, 27.8] });
+assert.equal(parseFallbackProbeList("28,6, 29,1").ok, false);
+
+const seq = [
+  { elapsed_h: 0, measured_mc_pct: 44.0, jump_warning: true },
+  { elapsed_h: 12, measured_mc_pct: 38.0, jump_warning: true },
+  { elapsed_h: 24, measured_mc_pct: 26.0, jump_warning: false },
+];
+recomputeRunJumpWarnings(seq, 45.0);
+assert.equal(seq[0].jump_warning, false);
+assert.equal(seq[1].jump_warning, false);
+assert.equal(seq[2].jump_warning, true);
 
 console.log("JS golden vectors (rel <= 1e-9) + 6 USDA staged scenarios + pilot math: ALL OK");

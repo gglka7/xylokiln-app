@@ -493,7 +493,7 @@
 
       <footer class="statusbar no-print">
         <div class="statusbar-group">
-          <span id="sb_ver_trigger">Xylokiln v1.0.0-rc.5</span>
+          <span id="sb_ver_trigger">Xylokiln v1.0.0-rc.7</span>
           <span id="sb_pack_hash">Пакет: —</span>
         </div>
         <div class="statusbar-group">
@@ -624,14 +624,24 @@
       <h3 class="panel-title" id="md_dlg_title">Редактировать замер</h3>
       <button type="button" class="btn sm sec" id="btn_md_close" aria-label="Закрыть">×</button>
     </div>
+    <div id="md_probes_grid_wrap" class="probes-grid" style="margin-bottom:10px">
+      <div class="field"><label for="md_s1">S1 (%)</label><input id="md_s1" type="text" inputmode="decimal" autocomplete="off" placeholder="обяз./проба"></div>
+      <div class="field"><label for="md_s2">S2 (%)</label><input id="md_s2" type="text" inputmode="decimal" autocomplete="off" placeholder="обяз./проба"></div>
+      <div class="field"><label for="md_s3">S3 (%)</label><input id="md_s3" type="text" inputmode="decimal" autocomplete="off" placeholder="опц."></div>
+      <div class="field"><label for="md_s4">S4 (%)</label><input id="md_s4" type="text" inputmode="decimal" autocomplete="off" placeholder="опц."></div>
+      <div class="field"><label for="md_s5">S5 (%)</label><input id="md_s5" type="text" inputmode="decimal" autocomplete="off" placeholder="опц."></div>
+      <div class="field"><label for="md_s6">S6 (%)</label><input id="md_s6" type="text" inputmode="decimal" autocomplete="off" placeholder="опц."></div>
+      <div class="field"><label for="md_s7">S7 (%)</label><input id="md_s7" type="text" inputmode="decimal" autocomplete="off" placeholder="опц."></div>
+      <div class="field"><label for="md_s8">S8 (%)</label><input id="md_s8" type="text" inputmode="decimal" autocomplete="off" placeholder="опц."></div>
+    </div>
     <div class="form-grid">
-      <div class="field full">
-        <label for="md_probes">Пробы влажности через запятую (%)</label>
-        <input type="text" id="md_probes" placeholder="Например: 28.5, 29.1, 27.8" required>
+      <div id="md_probes_fallback_wrap" class="field full" hidden>
+        <label for="md_probes">Пробы влажности через «;» или пробел (более 8 проб, %)</label>
+        <input type="text" id="md_probes" inputmode="decimal" autocomplete="off" placeholder="Например: 28,5; 29,1; 27,8">
       </div>
       <div class="field">
         <label for="md_elapsed">Прошло от старта (ч)</label>
-        <input type="number" id="md_elapsed" step="0.5" min="0" max="50000" inputmode="decimal" required>
+        <input type="text" id="md_elapsed" inputmode="decimal" autocomplete="off" required>
       </div>
       <div class="field">
         <label for="md_method">Метод замера</label>

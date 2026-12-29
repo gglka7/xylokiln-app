@@ -174,3 +174,78 @@ export function evaluatePilotMetrics(completedRuns) {
     per_run: perRun,
   };
 }
+
+const STRICT_DECIMAL_RE = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+/**
+ * Строгий парсер десятичного числа (поддерживает "." и русскую "," без тихой потери опечаток).
+ */
+export function parseStrictDecimal(raw) {
+  if (typeof raw === "number") {
+    return Number.isFinite(raw)
+      ? { ok: true, empty: false, value: raw }
+      : { ok: false, empty: false, value: NaN };
+  }
+  const trimmed = String(raw === null || raw === undefined ? "" : raw).trim();
+  if (trimmed === "") {
+    return { ok: false, empty: true, value: NaN };
+  }
+  const normalized = trimmed.replace(/\u00A0/g, "").replace(",", ".");
+  if (!STRICT_DECIMAL_RE.test(normalized)) {
+    return { ok: false, empty: false, value: NaN };
+  }
+  const val = Number(normalized);
+  if (!Number.isFinite(val)) {
+    return { ok: false, empty: false, value: NaN };
+  }
+  return { ok: true, empty: false, value: val };
+}
+
+/**
+ * Безопасный парсер текстового списка проб (fallback только для замеров с >8 пробами).
+ * Разделители: ";" или пробелы/переносы. Десятичная запятая (28,6) не рвётся на два числа.
+ */
+export function parseFallbackProbeList(raw) {
+  const trimmed = String(raw === null || raw === undefined ? "" : raw).trim();
+  if (!trimmed) return { ok: false, values: [] };
+  const tokens = trimmed.split(/[;\s]+/).filter(Boolean);
+  if (!tokens.length) return { ok: false, values: [] };
+  const values = [];
+  for (let i = 0; i < tokens.length; i += 1) {
+    const parsed = parseStrictDecimal(tokens[i]);
+    if (!parsed.ok) return { ok: false, values: [] };
+    values.push(parsed.value);
+  }
+  return { ok: true, values };
+}
+
+/**
+ * Пересчитывает флаг jump_warning (> 8 п.п. от предыдущего по времени замера или W_нач)
+ * для всей хронологии замеров партии (при добавлении, правке и удалении замера).
+ */
+export function recomputeRunJumpWarnings(measurements, mcStartPct = null) {
+  if (!Array.isArray(measurements) || !measurements.length) return measurements;
+  const order = measurements.map((m, idx) => ({ m, idx }));
+  order.sort((a, b) => {
+    const ea = Number.isFinite(Number(a.m && a.m.elapsed_h)) ? Number(a.m.elapsed_h) : 0;
+    const eb = Number.isFinite(Number(b.m && b.m.elapsed_h)) ? Number(b.m.elapsed_h) : 0;
+    if (ea !== eb) return ea - eb;
+    const ta = String((a.m && a.m.measured_at) || "");
+    const tb = String((b.m && b.m.measured_at) || "");
+    if (ta !== tb) return ta.localeCompare(tb);
+    return a.idx - b.idx;
+  });
+  let prevMean = Number.isFinite(Number(mcStartPct)) ? Number(mcStartPct) : null;
+  for (let i = 0; i < order.length; i += 1) {
+    const m = order[i].m;
+    if (!m || typeof m !== "object") continue;
+    const cur = Number(m.measured_mc_pct);
+    if (Number.isFinite(cur)) {
+      m.jump_warning = prevMean !== null && Math.abs(cur - prevMean) > 8.0;
+      prevMean = cur;
+    } else {
+      m.jump_warning = false;
+    }
+  }
+  return measurements;
+}

@@ -1,5 +1,5 @@
-// rev: rc.5-native-bridge
-const CACHE_NAME = "xylokiln-app-v1.0.0-rc.5";
+// rev: rc.7-pilot-hardening
+const CACHE_NAME = "xylokiln-app-v1.0.0-rc.7";
 const ASSETS = [
   "./",
   "./index.html",

@@ -18,7 +18,10 @@ import {
   findStepForMc,
   kToC,
   listActiveSchedules,
+  parseFallbackProbeList,
+  parseStrictDecimal,
   psychrometricState,
+  recomputeRunJumpWarnings,
   selectActiveSchedule,
   summarizeProbes,
 } from "./core/index.js";
@@ -33,8 +36,10 @@ import {
   loadSettings,
   makeUuid,
   putItem,
+  sanitizeSettings,
   saveSetting,
   setDbEventHandler,
+  validateAndNormalizeSchedule,
   DEFAULT_PROFILES,
   isBuiltinProfile,
   restoreDefaultProfiles,
@@ -405,7 +410,7 @@ function calcCycle() {
     const verBadge = res.schedule_verified
       ? '<span class="pill ok">сверено (USDA)</span>'
       : '<span class="pill warn">пользовательский · не сверен</span>';
-    $("cy_res_title").innerHTML = `${esc(res.schedule_code)} · ${SPECIES_LABELS[inputs.species] || inputs.species} ${Math.round(inputs.thickness_m * 1000)} мм ${verBadge}`;
+    $("cy_res_title").innerHTML = `${esc(res.schedule_code)} · ${esc(SPECIES_LABELS[inputs.species] || inputs.species)} ${Math.round(inputs.thickness_m * 1000)} мм ${verBadge}`;
     $("cy_res_sub").textContent = `${res.schedule_name}${res.profile_label ? " · " + res.profile_label : ""}`;
 
     const warnItems = (res.defect_risk_reasons || []).concat(res.warnings || []);
@@ -596,10 +601,17 @@ function renderJournal() {
   const completed = sorted.filter((r) => r.status === "completed" && r.actual_duration_h > 0);
   if (completed.length) {
     const met = evaluatePilotMetrics(completed);
+    const rmseVals = met.per_run
+      .map((p) => p.rmse_mc_pp)
+      .filter((v) => v !== null && Number.isFinite(v));
+    const avgRmse = rmseVals.length
+      ? rmseVals.reduce((acc, v) => acc + v, 0) / rmseVals.length
+      : null;
     $("pilot_metrics_box").innerHTML = `<div class="panel" style="margin:0;background:var(--surface-2)">
       <div class="panel-title" style="margin-bottom:6px">Метрики пилота (${met.count} заверш.)</div>
       <div class="kv-row"><span>Смещение (со знаком)</span><b class="num">${fmt(met.bias_pct, 1)}%</b></div>
       <div class="kv-row"><span>MAPE (ср. |ошибка|)</span><b class="num">${fmt(met.mape_pct, 1)}%</b></div>
+      ${avgRmse !== null ? `<div class="kv-row"><span>RMSE траектории (ср.)</span><b class="num">${fmt(avgRmse, 1)} п.п.</b></div>` : ""}
     </div>`;
   } else {
     $("pilot_metrics_box").innerHTML = "";
@@ -641,8 +653,13 @@ function renderRunDetail(run) {
       : "";
     const diffH = run.planned_duration_h - run.actual_duration_h;
     const errPct = (diffH / run.actual_duration_h) * 100;
+    const runMetrics = evaluatePilotMetrics([run]);
+    const runRmse = runMetrics.per_run[0] && Number.isFinite(runMetrics.per_run[0].rmse_mc_pp)
+      ? runMetrics.per_run[0].rmse_mc_pp
+      : null;
+    const rmseNote = runRmse !== null ? ` · RMSE траектории <b>${fmt(runRmse, 1)} п.п.</b>` : "";
     calHtml = `<div class="risk-banner low" style="margin-top:10px">
-      <strong>Партия завершена:</strong> факт <b>${fmt(run.actual_duration_h, 1)} ч</b> (план ${fmt(run.planned_duration_h, 1)} ч, ошибка ${errPct >= 0 ? "+" : ""}${fmt(errPct, 1)}%).
+      <strong>Партия завершена:</strong> факт <b>${fmt(run.actual_duration_h, 1)} ч</b> (план ${fmt(run.planned_duration_h, 1)} ч, ошибка ${errPct >= 0 ? "+" : ""}${fmt(errPct, 1)}%${rmseNote}).
       Рекомендуемый коэффициент камеры: <b>k_кам = ${newK.toFixed(3)}</b> (было ${(run.k_used || 1.0).toFixed(2)})${calNote}.
       ${boilerWarn}
       <div class="btn-row" style="margin-top:8px">
@@ -693,7 +710,7 @@ function renderRunDetail(run) {
           ${[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `
             <div class="field">
               <label for="pr_s${n}">S${n} (%)</label>
-              <input id="pr_s${n}" type="number" inputmode="decimal" step="0.1" placeholder="${n <= 2 ? "обяз./проба" : "опц."}">
+              <input id="pr_s${n}" type="text" inputmode="decimal" autocomplete="off" placeholder="${n <= 2 ? "обяз./проба" : "опц."}">
             </div>`).join("")}
         </div>
         <div id="rm_pin_warn" class="callout-hint" style="margin-top:8px;margin-bottom:8px" hidden></div>
@@ -703,7 +720,7 @@ function renderRunDetail(run) {
               <label for="rm_elapsed">Прошло от старта (ч)</label>
               ${elapsedClockH !== null ? `<button type="button" class="link-btn" id="btn_fill_clock_h">По часам: ~${fmt(elapsedClockH, 1)} ч</button>` : ""}
             </div>
-            <input id="rm_elapsed" type="number" inputmode="decimal" step="0.5" value="" placeholder="напр. ${hintElapsed}">
+            <input id="rm_elapsed" type="text" inputmode="decimal" autocomplete="off" value="" placeholder="напр. ${hintElapsed}">
           </div>
           <div class="field">
             <label for="rm_method">Метод замера</label>
@@ -729,11 +746,11 @@ function renderRunDetail(run) {
         <div class="form-grid cols-3">
           <div class="field">
             <label for="rc_h">Факт. время цикла (ч)</label>
-            <input id="rc_h" type="number" step="0.5" value="" placeholder="факт (план ${Math.round(run.planned_duration_h)} ч)">
+            <input id="rc_h" type="text" inputmode="decimal" autocomplete="off" value="" placeholder="факт (план ${Math.round(run.planned_duration_h)} ч)">
           </div>
           <div class="field">
             <label for="rc_mc">Факт. средняя W кон (%)</label>
-            <input id="rc_mc" type="number" step="0.1" value="" placeholder="факт (цель ${fmt(run.mc_end_pct, 1)}%)">
+            <input id="rc_mc" type="text" inputmode="decimal" autocomplete="off" value="" placeholder="факт (цель ${fmt(run.mc_end_pct, 1)}%)">
           </div>
           <div class="field" style="justify-content:flex-end">
             <button type="button" class="btn sec" id="btn_complete_run">Завершить партию</button>
@@ -775,8 +792,8 @@ function renderRunDetail(run) {
     for (let i = 1; i <= 8; i += 1) {
       const el = $("pr_s" + i);
       if (!el || el.value === "") continue;
-      const v = Number(el.value);
-      if (Number.isFinite(v) && v > 30) over.push(`S${i}=${fmt(v, 1)}%`);
+      const parsed = parseStrictDecimal(el.value);
+      if (parsed.ok && parsed.value > 30) over.push(`S${i}=${fmt(parsed.value, 1)}%`);
     }
     if (over.length) {
       box.hidden = false;
@@ -846,26 +863,35 @@ function renderRunDetail(run) {
       setErr("rm_err", "");
       const vals = [];
       for (let i = 1; i <= 8; i += 1) {
-        const raw = ($("pr_s" + i).value || "").trim();
-        if (raw !== "") vals.push(Number(raw));
+        const el = $("pr_s" + i);
+        const parsed = parseStrictDecimal(el ? el.value : "");
+        if (parsed.empty) continue;
+        if (!parsed.ok || !(parsed.value >= 0.1 && parsed.value <= 300)) {
+          setErr("rm_err", `Проба S${i}: укажите корректное число от 0.1 до 300%.`);
+          return;
+        }
+        vals.push(parsed.value);
       }
-      const elRaw = ($("rm_elapsed").value || "").trim();
       if (!vals.length) {
         setErr("rm_err", "Введите влажность хотя бы одной пробы (S1…S8).");
         return;
       }
-      if (elRaw === "" || Number(elRaw) < 0) {
-        setErr("rm_err", "Введите прошедшее время от старта (ч) — поле специально не предзаполнено.");
+      const elParsed = parseStrictDecimal($("rm_elapsed") ? $("rm_elapsed").value : "");
+      if (!elParsed.ok || !(elParsed.value >= 0 && elParsed.value <= 50000)) {
+        setErr("rm_err", "Время от старта должно быть числом от 0 до 50000 ч.");
         return;
       }
+      const elapsedH = elParsed.value;
       try {
         const method = ($("rm_method") && $("rm_method").value) || "pin";
         const prevMean = lastM ? lastM.measured_mc_pct : run.mc_start_pct;
         const summary = summarizeProbes(vals, prevMean, { method });
+        const nowIso = new Date().toISOString();
         run.measurements.push({
           measurement_uuid: makeUuid(),
-          measured_at: new Date().toISOString(),
-          elapsed_h: Number(elRaw),
+          measured_at: nowIso,
+          updated_at: nowIso,
+          elapsed_h: elapsedH,
           method,
           probes: vals,
           measured_mc_pct: summary.mean_mc_pct,
@@ -877,7 +903,8 @@ function renderRunDetail(run) {
           pin_above_fsp_warning: summary.pin_above_fsp_warning,
           note: ($("rm_note").value || "").trim(),
         });
-        run.updated_at = new Date().toISOString();
+        recomputeRunJumpWarnings(run.measurements, run.mc_start_pct);
+        run.updated_at = nowIso;
         await putItem("runs", run);
         state.runs = await getAllStore("runs");
         renderJournal();
@@ -890,19 +917,27 @@ function renderRunDetail(run) {
   if ($("btn_complete_run")) {
     $("btn_complete_run").onclick = async () => {
       setErr("rc_err", "");
-      const hRaw = ($("rc_h").value || "").trim();
-      const mcRaw = ($("rc_mc").value || "").trim();
-      if (!hRaw || Number(hRaw) <= 0) {
-        setErr("rc_err", "Введите фактическую длительность цикла (ч).");
+      const hParsed = parseStrictDecimal($("rc_h") ? $("rc_h").value : "");
+      if (!hParsed.ok || !(hParsed.value >= 0.1 && hParsed.value <= 50000)) {
+        setErr("rc_err", "Фактическая длительность цикла должна быть числом от 0.1 до 50000 ч.");
         return;
       }
-      const actH = Number(hRaw);
+      const actH = hParsed.value;
+      const mcParsed = parseStrictDecimal($("rc_mc") ? $("rc_mc").value : "");
+      let actMc = null;
+      if (!mcParsed.empty) {
+        if (!mcParsed.ok || !(mcParsed.value >= 0.1 && mcParsed.value <= 300)) {
+          setErr("rc_err", "Конечная влажность должна быть числом от 0.1 до 300%.");
+          return;
+        }
+        actMc = mcParsed.value;
+      }
       if (!window.confirm(`Зафиксировать факт ${actH} ч (план ${fmt(run.planned_duration_h, 1)} ч) и завершить партию?`)) return;
       run.status = "completed";
       run.actual_duration_h = actH;
-      run.actual_mc_end_pct = mcRaw ? Number(mcRaw) : null;
+      run.actual_mc_end_pct = actMc;
       run.finished_at = new Date().toISOString();
-      run.updated_at = new Date().toISOString();
+      run.updated_at = run.finished_at;
       await putItem("runs", run);
       state.runs = await getAllStore("runs");
       renderJournal();
@@ -915,6 +950,7 @@ function renderRunDetail(run) {
       if (!window.confirm("Удалить этот замер?")) return;
       const uid = btn.dataset.delM;
       run.measurements = run.measurements.filter((m) => m.measurement_uuid !== uid);
+      recomputeRunJumpWarnings(run.measurements, run.mc_start_pct);
       run.updated_at = new Date().toISOString();
       await putItem("runs", run);
       state.runs = await getAllStore("runs");
@@ -1060,7 +1096,7 @@ function renderCustomEditor() {
     ? `<div class="panel-sub" style="margin-bottom:6px">Сохранённые пользовательские режимы:</div>` +
       state.customSchedules.map((sc) => `
         <div class="kv-row">
-          <span><b>${esc(sc.code)}</b> — ${esc(sc.name)} (${SPECIES_LABELS[sc.species_group] || sc.species_group}, до ${Math.round(sc.thickness_max_m * 1000)} мм) <span class="pill warn">не сверен</span></span>
+          <span><b>${esc(sc.code)}</b> — ${esc(sc.name)} (${esc(SPECIES_LABELS[sc.species_group] || sc.species_group)}, до ${Math.round(sc.thickness_max_m * 1000)} мм) <span class="pill warn">не сверен</span></span>
           <button type="button" class="btn sm danger" data-del-csched="${esc(sc.schedule_uuid)}">Удалить</button>
         </div>`).join("")
     : "";
@@ -1205,14 +1241,29 @@ let editingMeasCtx = null;
 function openMeasDialog(run, meas) {
   const dlg = $("meas_dialog");
   if (!dlg) return;
-  editingMeasCtx = { runUuid: run.run_uuid, measUuid: meas.measurement_uuid };
+  const probes = Array.isArray(meas.probes) && meas.probes.length ? meas.probes : [meas.measured_mc_pct];
+  const useFallback = probes.length > 8;
+  editingMeasCtx = { runUuid: run.run_uuid, measUuid: meas.measurement_uuid, useFallback };
   setErr("md_err", "");
-  $("md_probes").value = (meas.probes || [meas.measured_mc_pct]).join(", ");
+
+  const gridWrap = $("md_probes_grid_wrap");
+  const fbWrap = $("md_probes_fallback_wrap");
+  if (gridWrap) gridWrap.hidden = useFallback;
+  if (fbWrap) fbWrap.hidden = !useFallback;
+
+  if (useFallback) {
+    $("md_probes").value = probes.join("; ");
+  } else {
+    for (let i = 1; i <= 8; i += 1) {
+      const inp = $("md_s" + i);
+      if (inp) inp.value = i <= probes.length ? String(probes[i - 1]) : "";
+    }
+  }
   $("md_elapsed").value = String(meas.elapsed_h);
   $("md_method").value = meas.method || "pin";
   $("md_note").value = meas.note || "";
   openDialog(dlg);
-  setTimeout(() => $("md_probes").focus(), 20);
+  setTimeout(() => (useFallback ? $("md_probes") : $("md_s1")).focus(), 20);
 }
 
 function isDefaultProfileModified(cur, def) {
@@ -1306,16 +1357,19 @@ function isNativeApp() {
   );
 }
 
-function downloadText(filename, text, mime) {
+async function downloadText(filename, text, mime) {
   const tauriInvoke =
     (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) ||
     (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
   if (typeof tauriInvoke === "function") {
-    tauriInvoke("save_text_file", { filename, content: text }).catch((err) => {
+    try {
+      const saved = await tauriInvoke("save_text_file", { filename, content: text });
+      return Boolean(saved);
+    } catch (err) {
       console.error("Native save error:", err);
-      if (typeof showToast === "function") showToast(`Ошибка сохранения: ${err}`, true);
-    });
-    return;
+      showToast(`Ошибка сохранения: ${(err && err.message) || err}`);
+      return false;
+    }
   }
 
   const cap = window.Capacitor;
@@ -1327,27 +1381,26 @@ function downloadText(filename, text, mime) {
     cap.Plugins.Filesystem &&
     cap.Plugins.Share
   ) {
-    (async () => {
-      try {
-        const safeName = String(filename || "xylokiln_export.txt").replace(/[^a-zA-Z0-9._-]+/g, "_");
-        const written = await cap.Plugins.Filesystem.writeFile({
-          path: safeName,
-          data: text,
-          directory: "CACHE",
-          encoding: "utf8",
-        });
-        await cap.Plugins.Share.share({
-          title: safeName,
-          url: written.uri,
-          dialogTitle: `Сохранить или отправить ${safeName}`,
-        });
-      } catch (err) {
-        if (err && /cancel/i.test(String(err.message || err))) return;
-        console.error("Mobile export error:", err);
-        if (typeof showToast === "function") showToast(`Ошибка экспорта: ${err.message || err}`, true);
-      }
-    })();
-    return;
+    try {
+      const safeName = String(filename || "xylokiln_export.txt").replace(/[^a-zA-Z0-9._-]+/g, "_");
+      const written = await cap.Plugins.Filesystem.writeFile({
+        path: safeName,
+        data: text,
+        directory: "CACHE",
+        encoding: "utf8",
+      });
+      await cap.Plugins.Share.share({
+        title: safeName,
+        url: written.uri,
+        dialogTitle: `Сохранить или отправить ${safeName}`,
+      });
+      return true;
+    } catch (err) {
+      if (err && /cancel|dismiss|abort/i.test(String(err.message || err))) return false;
+      console.error("Mobile export error:", err);
+      showToast(`Ошибка экспорта: ${(err && err.message) || err}`);
+      return false;
+    }
   }
 
   const blob = new Blob([text], { type: mime });
@@ -1360,6 +1413,31 @@ function downloadText(filename, text, mime) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+
+async function triggerPrint() {
+  const cap = window.Capacitor;
+  const isCapNative = Boolean(
+    cap && typeof cap.isNativePlatform === "function" && cap.isNativePlatform()
+  );
+  if (isCapNative) {
+    const nativePrint = cap.Plugins && cap.Plugins.XylokilnPrint;
+    if (nativePrint && typeof nativePrint.printPage === "function") {
+      try {
+        const title = ($("topbar_title") && $("topbar_title").textContent) || "Карта сушки";
+        await nativePrint.printPage({ jobName: `Xylokiln — ${title}` });
+      } catch (err) {
+        if (err && /cancel/i.test(String(err.message || err))) return;
+        console.error("Android print error:", err);
+        showToast(`Ошибка печати: ${(err && err.message) || err}`);
+      }
+      return;
+    }
+    showToast("Печать недоступна в этой сборке Android — используйте экспорт CSV/JSON");
+    return;
+  }
+  window.print();
 }
 
 function showEasterCard() {
@@ -1434,7 +1512,7 @@ async function init() {
 
   setDbEventHandler((_type, msg) => showToast(msg));
   if ($("btn_print")) {
-    $("btn_print").onclick = () => window.print();
+    $("btn_print").onclick = () => { triggerPrint(); };
   }
   // Скрытая карточка активна только в Настройках
   bindEasterTrigger($("settings_ver_pill"));
@@ -1614,10 +1692,19 @@ async function init() {
   });
   ["cy_fuel", "cy_fuel_price", "cy_elec_price", "cy_boiler_eff"].forEach((id) => {
     $(id).addEventListener("change", async () => {
-      state.settings.fuel_type = $("cy_fuel").value;
-      state.settings.fuel_price = Number($("cy_fuel_price").value) || 0;
-      state.settings.electricity_price = Number($("cy_elec_price").value) || 0;
-      state.settings.boiler_efficiency = (Number($("cy_boiler_eff").value) || 78) / 100.0;
+      const clean = sanitizeSettings({
+        fuel_type: $("cy_fuel").value,
+        fuel_price: Number($("cy_fuel_price").value),
+        electricity_price: Number($("cy_elec_price").value),
+        boiler_efficiency: Number($("cy_boiler_eff").value) / 100.0,
+      });
+      if (clean.fuel_type !== undefined) state.settings.fuel_type = clean.fuel_type;
+      if (clean.fuel_price !== undefined) state.settings.fuel_price = clean.fuel_price;
+      else $("cy_fuel_price").value = state.settings.fuel_price;
+      if (clean.electricity_price !== undefined) state.settings.electricity_price = clean.electricity_price;
+      else $("cy_elec_price").value = state.settings.electricity_price;
+      if (clean.boiler_efficiency !== undefined) state.settings.boiler_efficiency = clean.boiler_efficiency;
+      else $("cy_boiler_eff").value = Math.round((state.settings.boiler_efficiency || 0.78) * 100);
       await Promise.all([
         saveSetting("fuel_type", state.settings.fuel_type),
         saveSetting("fuel_price", state.settings.fuel_price),
@@ -1718,7 +1805,18 @@ async function init() {
       setErr("cs_err", "Укажите код и название пользовательского режима.");
       return;
     }
+    const sp = $("cs_sp").value;
+    if (!Object.prototype.hasOwnProperty.call(SPECIES_LABELS, sp)) {
+      setErr("cs_err", "Выберите допустимую породу древесины.");
+      return;
+    }
+    const tmaxMm = Number($("cs_tmax").value);
+    if (!(Number.isFinite(tmaxMm) && tmaxMm >= 10 && tmaxMm <= 300)) {
+      setErr("cs_err", "Максимальная толщина должна быть от 10 до 300 мм.");
+      return;
+    }
     try {
+      const nowIso = new Date().toISOString();
       const steps = state.csSteps.map((st, idx) => {
         const tdK = cToK(Number(st.td_c));
         const twK = cToK(Number(st.tw_c));
@@ -1731,23 +1829,23 @@ async function init() {
           dry_bulb_k: tdK,
           wet_bulb_k: twK,
           emc_ratio: emc,
-          air_velocity_m_s: Number(st.v) || 2.0,
+          air_velocity_m_s: Number(st.v),
         };
       });
-      const sched = {
+      const sched = validateAndNormalizeSchedule({
         schedule_uuid: makeUuid(),
         code,
         name,
         jurisdiction: "CUSTOM",
-        species_group: $("cs_sp").value,
+        species_group: sp,
         thickness_min_m: 0.010,
-        thickness_max_m: Number($("cs_tmax").value) / 1000.0,
+        thickness_max_m: tmaxMm / 1000.0,
         doc_code: "USER",
         doc_edition: "custom",
         verified: false,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
         steps,
-      };
+      }, nowIso);
       await putItem("custom_schedules", sched);
       state.customSchedules = await getAllStore("custom_schedules");
       populateSpeciesSelects();
@@ -2046,19 +2144,39 @@ async function init() {
       closeDialog(mdDlg);
       return;
     }
-    const rawProbes = ($("md_probes").value || "").replace(/,/g, " ").trim();
-    const vals = rawProbes.split(/[\s;]+/).filter(Boolean).map(Number);
-    if (!vals.length || vals.some((v) => !(Number.isFinite(v) && v > 0 && v <= 300))) {
-      setErr("md_err", "Укажите корректные пробы влажности от 0.1 до 300% (через запятую или пробел).");
-      return;
+    const vals = [];
+    if (editingMeasCtx.useFallback) {
+      const fb = parseFallbackProbeList($("md_probes") ? $("md_probes").value : "");
+      if (!fb.ok || !fb.values.length || fb.values.some((v) => !(v >= 0.1 && v <= 300))) {
+        setErr("md_err", "Укажите корректные пробы от 0.1 до 300% через «;» или пробел (десятичная запятая допускается).");
+        return;
+      }
+      vals.push(...fb.values);
+    } else {
+      for (let i = 1; i <= 8; i += 1) {
+        const el = $("md_s" + i);
+        const parsed = parseStrictDecimal(el ? el.value : "");
+        if (parsed.empty) continue;
+        if (!parsed.ok || !(parsed.value >= 0.1 && parsed.value <= 300)) {
+          setErr("md_err", `Проба S${i}: укажите корректное число от 0.1 до 300%.`);
+          return;
+        }
+        vals.push(parsed.value);
+      }
+      if (!vals.length) {
+        setErr("md_err", "Введите влажность хотя бы одной пробы (S1…S8).");
+        return;
+      }
     }
-    const elapsedH = Number($("md_elapsed").value);
-    if (!(Number.isFinite(elapsedH) && elapsedH >= 0 && elapsedH <= 50000)) {
+    const elParsed = parseStrictDecimal($("md_elapsed") ? $("md_elapsed").value : "");
+    if (!elParsed.ok || !(elParsed.value >= 0 && elParsed.value <= 50000)) {
       setErr("md_err", "Время от старта должно быть числом от 0 до 50000 ч.");
       return;
     }
+    const elapsedH = elParsed.value;
     const method = $("md_method").value || "pin";
     const summary = summarizeProbes(vals, null, { method });
+    const nowIso = new Date().toISOString();
     m.method = method;
     m.probes = vals;
     m.elapsed_h = elapsedH;
@@ -2069,7 +2187,9 @@ async function init() {
     m.outliers = summary.outliers;
     m.pin_above_fsp_warning = summary.pin_above_fsp_warning;
     m.note = ($("md_note").value || "").trim();
-    run.updated_at = new Date().toISOString();
+    m.updated_at = nowIso;
+    recomputeRunJumpWarnings(run.measurements, run.mc_start_pct);
+    run.updated_at = nowIso;
     await putItem("runs", run);
     state.runs = await getAllStore("runs");
     renderJournal();
@@ -2100,14 +2220,15 @@ async function init() {
     });
     const nowIso = new Date().toISOString();
     const d = nowIso.slice(0, 10);
-    downloadText(`xylokiln_backup_${d}.json`, JSON.stringify(dump, null, 2), "application/json");
+    const saved = await downloadText(`xylokiln_backup_${d}.json`, JSON.stringify(dump, null, 2), "application/json");
+    if (!saved) return;
     writePref("last_backup_iso", nowIso);
     renderLastBackupMeta();
     showToast("Резервная копия сохранена");
   }
   window.__wcExportBackup = exportBackupJson;
 
-  $("btn_export_db").onclick = () => exportBackupJson();
+  $("btn_export_db").onclick = () => { exportBackupJson(); };
   $("inp_import_db").onchange = async (ev) => {
     const f = ev.target.files && ev.target.files[0];
     if (!f) return;
@@ -2120,6 +2241,11 @@ async function init() {
       state.customSchedules = await getAllStore("custom_schedules");
       applyTheme(state.settings.theme);
       $("set_currency").value = state.settings.currency;
+      updateCurrencyChips();
+      if (FUEL_PRESETS[state.settings.fuel_type]) $("cy_fuel").value = state.settings.fuel_type;
+      $("cy_fuel_price").value = state.settings.fuel_price;
+      $("cy_elec_price").value = state.settings.electricity_price;
+      $("cy_boiler_eff").value = Math.round((state.settings.boiler_efficiency || 0.78) * 100);
       populateSpeciesSelects();
       populateProfilesSelect();
       refreshCycleScheduleOptions();
