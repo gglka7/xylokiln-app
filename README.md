@@ -51,7 +51,10 @@
 | Платформа | Файл / способ | Особенности |
 | :--- | :--- | :--- |
 | **Web / iOS / macOS** | [gglka7.github.io/xylokiln-app](https://gglka7.github.io/xylokiln-app/) | Работает офлайн после первого открытия (`Service Worker` + `IndexedDB`). |
-| **Windows / Linux (Desktop)** | По запросу (`workflow_dispatch`) | На время цехового пилота десктопные Tauri-сборки заморожены; на ПК используйте офлайн-PWA в браузере (или архив из `v1.0.0-rc.5`). |
+| **Windows (x64, Portable)** | `*-windows-x64-portable.zip` | **Полный портабл** (`xylokiln.exe` + `portable.txt`). Не пишет в реестр и `AppData`. Требуется WebView2 (встроен в Windows 10/11). |
+| **Windows (x64, Installer)** | `*-windows-x64-setup.exe` | Классический установщик (ярлыки в меню, база в `%LOCALAPPDATA%`, сохраняется при обновлении внутри `com.xylokiln.app`). |
+| **Linux (Debian / Ubuntu)** | `*-linux-amd64.deb` | Системный пакет (~3 МБ), использует системные библиотеки GTK / WebKitGTK. |
+| **Linux (Universal)** | `*-linux-x86_64.AppImage` | Автономный переносимый образ для любых дистрибутивов без установки (`chmod +x` и запуск). |
 | **Android** | `*-android.apk` | Универсальный APK с постоянной релизной подписью Xylokiln (`minSdk 22`, системная печать / сохранение в PDF; обновления с `rc.6+` ставятся поверх без потери журнала). |
 
 ### Установка PWA на смартфон
